@@ -151,85 +151,110 @@ class Core:
     extra_art: object = None
 
 
-def core_software(cx, cy) -> str:
-    rays = "".join(
-        f'<path d="M{cx + 70 * math.cos(math.radians(a)):.1f},{cy + 70 * math.sin(math.radians(a)):.1f}'
-        f'L{cx + (92 if a % 30 == 0 else 80) * math.cos(math.radians(a)):.1f},'
-        f'{cy + (92 if a % 30 == 0 else 80) * math.sin(math.radians(a)):.1f}"/>'
-        for a in range(0, 360, 15))
-    glyph = MONO_B.path("</>", 30, cx, cy + 10, "middle")
-    return f"""
-<defs><radialGradient id="sun" cx="42%" cy="38%" r="65%"><stop offset="0" stop-color="{FLARE}"/>
-<stop offset=".35" stop-color="{AMBER}"/><stop offset=".8" stop-color="{EMBER}"/><stop offset="1" stop-color="#7A3A00"/></radialGradient>
-<radialGradient id="corona"><stop offset=".45" stop-color="{AMBER}" stop-opacity=".5"/><stop offset="1" stop-color="{EMBER}" stop-opacity="0"/></radialGradient></defs>
-<circle cx="{cx}" cy="{cy}" r="120" fill="url(#corona)"><animate attributeName="r" values="112;132;112" dur="4s" repeatCount="indefinite"/></circle>
-{spinner(cx, cy, 30, f'<g stroke="{AMBER}" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round">{rays}</g>')}
-<circle cx="{cx}" cy="{cy}" r="58" fill="url(#sun)"/>
-<path d="{glyph}" fill="#3A1C00" opacity=".85"/>"""
+class Orbit:
+    """A tilted elliptical orbit sampled as a polyline, so any position can be computed exactly.
+
+    SMIL paces animateMotion by arc length along the same polyline, which makes these
+    numbers match what the browser draws."""
+
+    def __init__(self, cx, cy, rx, ry, tilt, cw, n=360):
+        a = math.radians(tilt)
+        ca, sa = math.cos(a), math.sin(a)
+        sign = 1 if cw else -1
+        self.pts, self.theta, self.cum = [], [], [0.0]
+        for i in range(n + 1):
+            th = sign * 2 * math.pi * i / n
+            x, y = rx * math.cos(th), ry * math.sin(th)
+            self.pts.append((cx + x * ca - y * sa, cy + x * sa + y * ca))
+            self.theta.append(th)
+        for (x0, y0), (x1, y1) in zip(self.pts, self.pts[1:]):
+            self.cum.append(self.cum[-1] + math.hypot(x1 - x0, y1 - y0))
+        self.length = self.cum[-1]
+
+    def at(self, f: float) -> tuple[float, float, float]:
+        """Point and depth (+1 nearest the viewer, -1 farthest) at arc fraction f."""
+        s = (f % 1) * self.length
+        lo, hi = 0, len(self.cum) - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            lo, hi = (mid, hi) if self.cum[mid] <= s else (lo, mid)
+        seg = self.cum[hi] - self.cum[lo]
+        u = (s - self.cum[lo]) / seg if seg else 0
+        (x0, y0), (x1, y1) = self.pts[lo], self.pts[hi]
+        th = self.theta[lo] + (self.theta[hi] - self.theta[lo]) * u
+        return x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, math.sin(th)
+
+    def d(self, front: bool | None = None) -> str:
+        if front is None:
+            return "M" + "L".join(f"{x:.1f},{y:.1f}" for x, y in self.pts[:-1]) + "Z"
+        runs, cur = [], []
+        for (x, y), th in zip(self.pts, self.theta):
+            if (math.sin(th) >= 0) == front:
+                cur.append(f"{x:.1f},{y:.1f}")
+            elif cur:
+                runs.append(cur)
+                cur = []
+        if cur:
+            runs.append(cur)
+        return "".join("M" + "L".join(r) for r in runs if len(r) > 1)
 
 
-def core_ai(cx, cy) -> str:
-    rnd = random.Random(42)
-    nodes = [(cx, cy)]
-    for i in range(8):
-        a = i * math.pi / 4 + rnd.uniform(-.2, .2)
-        r = 40 if i % 2 else 26
-        nodes.append((cx + r * math.cos(a), cy + r * math.sin(a)))
-    edges = ([(0, i) for i in range(1, 9)] + [(i, i % 8 + 1) for i in range(1, 9)]
-             + [(1, 4), (3, 6), (5, 8), (2, 7)])
-    lines, pulses = [], []
-    for k, (a, b) in enumerate(edges):
-        (x1, y1), (x2, y2) = nodes[a], nodes[b]
-        seg = f"M{x1:.1f},{y1:.1f}L{x2:.1f},{y2:.1f}"
-        lines.append(seg)
-        if k % 2 == 0:
-            pulses.append(f'<path d="{seg}" pathLength="1" stroke="{FLARE}" stroke-width="2" stroke-dasharray=".2 1" '
-                          f'stroke-dashoffset=".2" stroke-linecap="round"><animate attributeName="stroke-dashoffset" '
-                          f'values=".2;-1" dur="{1.6 + (k % 5) * .35:.2f}s" begin="-{k * .27:.2f}s" '
-                          f'repeatCount="indefinite"/></path>')
-    dots = "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{4.5 if i == 0 else 3}" fill="{AMBER}">'
-                   f'<animate attributeName="opacity" values="1;.35;1" dur="{2 + i * .3:.1f}s" repeatCount="indefinite"/></circle>'
-                   for i, (x, y) in enumerate(nodes))
-    return f"""
-<defs><radialGradient id="aiglow"><stop offset=".3" stop-color="{EMBER}" stop-opacity=".35"/><stop offset="1" stop-color="{EMBER}" stop-opacity="0"/></radialGradient></defs>
-<circle cx="{cx}" cy="{cy}" r="120" fill="url(#aiglow)"><animate attributeName="opacity" values=".7;1;.7" dur="3s" repeatCount="indefinite"/></circle>
-<circle cx="{cx}" cy="{cy}" r="60" fill="{PANEL}" stroke="{AMBER}" stroke-width="1.5"/>
-{spinner(cx, cy, 18, f'<circle cx="{cx}" cy="{cy}" r="71" fill="none" stroke="{AMBER}" stroke-opacity=".55" stroke-dasharray="2 7"/>')}
-{spinner(cx, cy, 40, f'<path d="{arc_path(cx, cy, 84, 0, 100)}{arc_path(cx, cy, 84, 180, 280)}" fill="none" stroke="{SAND}" stroke-opacity=".4" stroke-width="1.2"/>', rev=True)}
-<path d="{''.join(lines)}" stroke="{AMBER}" stroke-opacity=".35"/>
-{''.join(pulses)}{dots}"""
+# Focus choreography: one tool at a time leaves its orbit, holds in the nucleus, and returns.
+FOCUS_SLOT = 2.4      # seconds between arrivals
+FOCUS_START = 1.6     # first arrival, after the panel has faded in
+FOCUS_SCALE = 2.5
+CHIP_R = 22
+E = ".65 0 .35 1"    # ease in-out for the flights
 
 
-def core_security(cx, cy) -> str:
-    we = (cx + 64 * math.cos(math.radians(-50)), cy + 64 * math.sin(math.radians(-50)))
-    blips = []
-    rnd = random.Random(9)
-    for _ in range(6):
-        a = rnd.uniform(0, 360)
-        r = rnd.uniform(18, 56)
-        bx, by = cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))
-        begin = a / 360 * 5  # the sweep turns clockwise from 0° every 5 s
-        blips.append(f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="3" fill="{ALERT}" opacity="0">'
-                     f'<animate attributeName="opacity" values="1;0" dur="5s" begin="{begin:.2f}s" '
-                     f'repeatCount="indefinite"/></circle>')
-    shield = "M0,-22 L17,-15 L17,1 C17,12 9,19 0,23 C-9,19 -17,12 -17,1 L-17,-15 Z"
-    return f"""
-<defs><radialGradient id="secglow"><stop offset=".3" stop-color="{ALERT}" stop-opacity=".24"/><stop offset="1" stop-color="{ALERT}" stop-opacity="0"/></radialGradient>
-<linearGradient id="wedge" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="{AMBER}" stop-opacity=".55"/><stop offset="1" stop-color="{AMBER}" stop-opacity="0"/></linearGradient></defs>
-<circle cx="{cx}" cy="{cy}" r="120" fill="url(#secglow)"/>
-<circle cx="{cx}" cy="{cy}" r="64" fill="{PANEL}" stroke="{AMBER}" stroke-width="1.5"/>
-<g fill="none" stroke="{SAND}" stroke-opacity=".2"><circle cx="{cx}" cy="{cy}" r="44"/><circle cx="{cx}" cy="{cy}" r="24"/>
-<path d="M{cx - 64},{cy}H{cx + 64}M{cx},{cy - 64}V{cy + 64}"/></g>
-{spinner(cx, cy, 5, f'<path d="M{cx},{cy}L{cx + 64},{cy}A64,64 0 0 0 {we[0]:.1f},{we[1]:.1f}Z" fill="url(#wedge)"/><path d="M{cx},{cy}L{cx + 64},{cy}" stroke="{AMBER}" stroke-width="1.5"/>')}
-{''.join(blips)}
-<path transform="translate({cx} {cy})" d="{shield}" fill="{OBSIDIAN}" fill-opacity=".85" stroke="{AMBER}" stroke-width="1.6"/>
-<path transform="translate({cx} {cy})" d="M-6,1 L-1,6 L8,-5" fill="none" stroke="{AMBER}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-{spinner(cx, cy, 70, ticks(cx, cy, 82, 72, 6, 3, 8, SAND, .35), rev=True)}"""
+def chip_svg(tool: Tool, sid: str) -> str:
+    fill = "" if tool.slug == "nmap" else f'fill="{tool.color}"'
+    return (f'<circle r="{CHIP_R}" fill="{OBSIDIAN}" fill-opacity=".82"/>'
+            f'<circle r="{CHIP_R}" fill="url(#gf)" stroke="url(#ge)"/>'
+            f'<use href="#{sid}" x="-14" y="-14" width="28" height="28" {fill}/>')
+
+
+def discrete(points: list[tuple[float, str]], T: float) -> tuple[str, str]:
+    """keyTimes/values for a discrete animation from (time, value) breakpoints within [0, T)."""
+    pts = sorted((t % T, v) for t, v in points)
+    if not pts or pts[0][0] > 0:
+        pts.insert(0, (0.0, pts[-1][1]))
+    kt = ";".join(f"{t / T:.5f}" for t, _ in pts)
+    return kt, ";".join(v for _, v in pts)
+
+
+def nucleus(key: str, cx: float, cy: float, glow_anim: str) -> str:
+    """The housing the focused tool sits in: a glass sphere with a colour-shifting glow."""
+    flourish = {
+        "software": spinner(cx, cy, 30, f'<g stroke="{AMBER}" stroke-opacity=".5" stroke-width="1.4" stroke-linecap="round">'
+                    + "".join(f'<path d="M{cx + 86 * math.cos(math.radians(a)):.1f},{cy + 86 * math.sin(math.radians(a)):.1f}'
+                              f'L{cx + (100 if a % 30 == 0 else 93) * math.cos(math.radians(a)):.1f},'
+                              f'{cy + (100 if a % 30 == 0 else 93) * math.sin(math.radians(a)):.1f}"/>'
+                              for a in range(0, 360, 15)) + "</g>"),
+        "ai": spinner(cx, cy, 14, f'<circle cx="{cx}" cy="{cy}" r="92" fill="none" stroke="{AMBER}" stroke-opacity=".4" '
+                      f'stroke-dasharray="1 9" stroke-linecap="round" stroke-width="2"/>'
+                      + "".join(f'<circle cx="{cx + 92 * math.cos(a):.1f}" cy="{cy + 92 * math.sin(a):.1f}" r="3.2" fill="{FLARE}"/>'
+                                for a in (0, 2.1, 4.2))),
+        "security": spinner(cx, cy, 6, f'<path d="M{cx},{cy}L{cx + 96},{cy}A96,96 0 0 0 {cx + 96 * math.cos(-.9):.1f},'
+                            f'{cy + 96 * math.sin(-.9):.1f}Z" fill="url(#wedge)"/>'),
+    }[key]
+    return f"""<defs><radialGradient id="nglow"><stop offset=".25" stop-opacity=".55">{glow_anim}</stop>
+<stop offset="1" stop-opacity="0">{glow_anim}</stop></radialGradient>
+<radialGradient id="sphere" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#2A2119"/><stop offset=".7" stop-color="{OBSIDIAN}"/>
+<stop offset="1" stop-color="#000"/></radialGradient>
+<linearGradient id="wedge" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="{AMBER}" stop-opacity=".4"/>
+<stop offset="1" stop-color="{AMBER}" stop-opacity="0"/></linearGradient></defs>
+<circle cx="{cx}" cy="{cy}" r="150" fill="url(#nglow)"><animate attributeName="r" values="140;160;140" dur="4s" repeatCount="indefinite"/></circle>
+{flourish}
+{spinner(cx, cy, 60, ticks(cx, cy, 80, 72, 6, 3, 8, SAND, .35), rev=True)}
+<circle cx="{cx}" cy="{cy}" r="66" fill="url(#sphere)"/>
+<circle cx="{cx}" cy="{cy}" r="66" fill="url(#gf)" stroke="url(#ge)" stroke-width="1.4"/>
+<path d="{arc_path(cx, cy, 58, 200, 250)}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-linecap="round"/>"""
 
 
 def probe_ring(cx, cy) -> str:
     """An outer perimeter with two probes sweeping it, for the security core."""
-    path = orbit_path(cx, cy, 540, 236, -3)
+    path = orbit_path(cx, cy, 540, 250, -3)
     probes = "".join(
         f'<g><animateMotion path="{path}" dur="22s" begin="-{i * 11}s" repeatCount="indefinite"/>'
         f'<circle r="10" fill="{ALERT}" opacity=".18"/><circle r="3.5" fill="{ALERT}"/></g>' for i in range(2))
@@ -237,44 +262,136 @@ def probe_ring(cx, cy) -> str:
             f'class="fade" style="--t:1s"/><g class="fade" style="--t:1.3s">{probes}</g>')
 
 
-CORE_ART = {"software": core_software, "ai": core_ai, "security": core_security}
-
-
 def build_core(core: Core) -> str:
-    H = 760
-    cx, cy = 600, 428
+    H = 820
+    cx, cy = 600, 470
     seed = 10 + int(core.index)
-    symbols, back, front, rails = [], [], [], []
-    total = 0
-    for ri, ring in enumerate(core.rings):
-        ry = ring.ry or ring.rx * .44
-        path = orbit_path(cx, cy, ring.rx, ry, ring.tilt, ring.cw)
-        rails.append(f'<path d="{path}" fill="none" stroke="{SAND}" stroke-opacity=".14" pathLength="1" '
-                     f'class="draw" style="--t:{.2 + ri * .25:.2f}s;--d:1.8s"/>')
-        n = len(ring.tools)
-        # Sample the depth along the orbit: positive means in front of the core.
-        K = 16
-        sign = 1 if ring.cw else -1
-        depth = [sign * math.sin(2 * math.pi * k / K) for k in range(K + 1)]
+    N = sum(len(r.tools) for r in core.rings)
+    reps = max(1, math.ceil(60 / (N * FOCUS_SLOT)))
+    T = reps * N * FOCUS_SLOT                       # one full focus cycle
+    L = 1.25 * FOCUS_SLOT                           # a tool's time out of orbit
+    fly_in, fly_out = .3 * FOCUS_SLOT, .3 * FOCUS_SLOT
+
+    orbits, periods = [], []
+    for ring in core.rings:
+        orbits.append(Orbit(cx, cy, ring.rx, ring.ry or ring.rx * .44, ring.tilt, ring.cw))
+        periods.append(T / max(1, round(T / ring.dur)))   # periods divide T, so every cycle lines up
+
+    # Round-robin across rings, so consecutive arrivals come from different shells.
+    order, depth_i = [], 0
+    while len(order) < N:
+        for ri, ring in enumerate(core.rings):
+            if depth_i < len(ring.tools):
+                order.append((ri, depth_i))
+        depth_i += 1
+    seq = order * reps
+    windows: dict[tuple[int, int], list[float]] = {}
+    for j, key in enumerate(seq):
+        windows.setdefault(key, []).append(FOCUS_START + j * FOCUS_SLOT)
+
+    def pos(ri, k, t):
+        n = len(core.rings[ri].tools)
+        return orbits[ri].at(t / periods[ri] + k / n)
+
+    def depth_scale(d):
+        return .92 + .24 * d
+
+    symbols, back, front, rails_back, rails_front, badges, ghosts, readouts = [], [], [], [], [], [], [], []
+    K = 24
+    for ri, (ring, orb, P) in enumerate(zip(core.rings, orbits, periods)):
+        rid = f"orb{ri}"
+        symbols.append(f'<path id="{rid}" d="{orb.d()}"/>')
+        rails_back.append(f'<path d="{orb.d(False)}" fill="none" stroke="{SAND}" stroke-opacity=".09"/>')
+        rails_front.append(f'<path d="{orb.d(True)}" fill="none" stroke="{SAND}" stroke-opacity=".26"/>')
+        bx, by, _ = orb.at(0)
+        badges.append(f'<g transform="translate({bx:.1f} {by:.1f})"><circle r="12" fill="{OBSIDIAN}" fill-opacity=".9" '
+                      f'stroke="{EMBER}" stroke-opacity=".7"/><path fill="{AMBER}" d="{MONO_B.path(f"{ri + 1:02d}", 9, 0, 3.3, "middle")}"/></g>')
+        dk = [orb.at(k / K)[2] for k in range(K + 1)]
         kt = ";".join(f"{k / K:g}" for k in range(K + 1))
-        scale = ";".join(f"{1 + .17 * d:.3f}" for d in depth)
-        bright = ";".join(f"{.5 + .5 * (d + 1) / 2:.3f}" for d in depth)
+        scale = ";".join(f"{depth_scale(d):.3f}" for d in dk)
+        bright = ";".join(f"{.65 + .35 * d:.3f}" for d in dk)
+        tag_op = ";".join(f"{min(1, max(0, (d - .5) / .3)):.2f}" for d in dk)
         vis = "visible;hidden" if ring.cw else "hidden;visible"
+        n = len(ring.tools)
         for k, tool in enumerate(ring.tools):
             sid = f"i{ri}_{k}"
             symbols.append(icon_symbol(tool, sid))
-            b = f"{-(k / n) * ring.dur:.2f}s"
-            timing = f'dur="{ring.dur}s" begin="{b}" repeatCount="indefinite"'
-            fill = "" if tool.slug == "nmap" else f'fill="{tool.color}"'
-            chip = (f'<g><animateTransform attributeName="transform" type="scale" values="{scale}" keyTimes="{kt}" {timing}/>'
-                    f'<circle r="22" fill="{PANEL}" stroke="{SAND}" stroke-opacity=".24"/>'
-                    f'<use href="#{sid}" x="-13" y="-13" width="26" height="26" {fill}/></g>')
-            motion = f'<animateMotion path="{path}" {timing}/>'
+            timing = f'dur="{P:.3f}s" begin="{-(k / n) * P:.3f}s" repeatCount="indefinite"'
+            motion = f'<animateMotion {timing}><mpath href="#{rid}"/></animateMotion>'
             light = f'<animate attributeName="opacity" values="{bright}" keyTimes="{kt}" {timing}/>'
-            back.append(f"<g>{motion}{light}{chip}</g>")
+            hide_pts = []
+            for ws in windows[(ri, k)]:
+                hide_pts += [(ws, "0"), (ws + L, "1")]
+            hkt, hv = discrete(hide_pts, T)
+            hide = (f'<animate attributeName="opacity" values="{hv}" keyTimes="{hkt}" calcMode="discrete" '
+                    f'dur="{T:.3f}s" repeatCount="indefinite"/>')
+            chip = (f'<g><animateTransform attributeName="transform" type="scale" values="{scale}" keyTimes="{kt}" {timing}/>'
+                    f'{chip_svg(tool, sid)}</g>')
+            tw = MONO.width(tool.name, 12, .5) + 18
+            tag = (f'<g opacity="0"><animate attributeName="opacity" values="{tag_op}" keyTimes="{kt}" {timing}/>'
+                   f'<rect x="{-tw / 2:.1f}" y="31" width="{tw:.1f}" height="21" rx="10.5" fill="{OBSIDIAN}" fill-opacity=".82" '
+                   f'stroke="#fff" stroke-opacity=".1"/>'
+                   f'<path fill="{SAND}" d="{MONO.path(tool.name, 12, 0, 45.6, "middle", .5)}"/></g>')
+            back.append(f"<g>{motion}{light}<g>{hide}{chip}</g></g>")
             front.append(f'<g>{motion}{light}<animate attributeName="visibility" values="{vis}" keyTimes="0;.5" '
-                         f'calcMode="discrete" {timing}/>{chip}</g>')
-            total += 1
+                         f'calcMode="discrete" {timing}/><g>{hide}{chip}{tag}</g></g>')
+
+    # Ghosts: the copy of each tool that flies into the nucleus during its window.
+    glow_pts, readout_defs = [], {}
+    for ri, ring in enumerate(core.rings):
+        symbols.append(f'<path id="rt{ri}" fill="{EMBER}" d="{MONO.path(ring.title, 11, 0, 0, "start", 2)}"/>')
+    for j, (ri, k) in enumerate(seq):
+        ring, tool = core.rings[ri], core.rings[ri].tools[k]
+        ws = FOCUS_START + j * FOCUS_SLOT
+        x0, y0, d0 = pos(ri, k, ws)
+        x1, y1, d1 = pos(ri, k, ws + L)
+        ka, kb, kl = fly_in / T, (L - fly_out) / T, L / T
+        times = f"0;{ka:.5f};{kb:.5f};{kl:.5f};1"
+        splines = f"{E};0 0 1 1;{E};0 0 1 1"
+        timing = f'dur="{T:.3f}s" begin="{ws:.3f}s" repeatCount="indefinite"'
+        o0, o1 = .65 + .35 * d0, .65 + .35 * d1
+        ghosts.append(
+            f'<path d="M{x0:.1f},{y0:.1f}L{cx},{cy}" stroke="{tool.color if tool.color != CREAM else AMBER}" stroke-width="1.2" '
+            f'stroke-dasharray="3 5" opacity="0"><animate attributeName="opacity" values="0;.7;0;0" '
+            f'keyTimes="0;{ka / 2:.5f};{ka:.5f};1" {timing}/></path>'
+            f'<g opacity="0"><animateMotion values="{x0:.1f},{y0:.1f};{cx},{cy};{cx},{cy};{x1:.1f},{y1:.1f};{x1:.1f},{y1:.1f}" '
+            f'keyTimes="{times}" calcMode="spline" keySplines="{splines}" {timing}/>'
+            f'<animate attributeName="opacity" values="{o0:.2f};1;1;{o1:.2f};0;0" '
+            f'keyTimes="0;{ka:.5f};{kb:.5f};{kl:.5f};{kl + 1e-4:.5f};1" {timing}/>'
+            f'<g><animateTransform attributeName="transform" type="scale" '
+            f'values="{depth_scale(d0):.3f};{FOCUS_SCALE};{FOCUS_SCALE};{depth_scale(d1):.3f};{depth_scale(d1):.3f}" '
+            f'keyTimes="{times}" calcMode="spline" keySplines="{splines}" {timing}/>'
+            f'<circle r="{CHIP_R + 3}" fill="none" stroke="{tool.color}" stroke-width=".8" opacity="0">'
+            f'<animate attributeName="opacity" values="0;0;.9;.9;0;0" keyTimes="0;{ka:.5f};{ka + .25 / T:.5f};'
+            f'{kb - .1 / T:.5f};{kb:.5f};1" {timing}/></circle>'
+            f'{chip_svg(tool, f"i{ri}_{k}")}</g></g>')
+        # The readout under the nucleus: name, shell, position in the roster (drawn once, reused per window).
+        rid_ = f"ro{ri}_{k}"
+        if rid_ not in readout_defs:
+            counter = f"{order.index((ri, k)) + 1:02d}/{N:02d}"
+            cw_, tw_ = MONO.width(counter, 11, 2), MONO.width(ring.title, 11, 2)
+            name_w = DISPLAY.width(tool.name.upper(), 25, -.7)
+            pw = max(name_w, cw_ + 18 + tw_) + 44
+            sx = -(cw_ + 18 + tw_) / 2
+            readout_defs[rid_] = (
+                f'<g id="{rid_}"><rect x="{-pw / 2:.1f}" y="0" width="{pw:.1f}" height="64" rx="18" fill="{OBSIDIAN}" fill-opacity=".86"/>'
+                + glass_card(-pw / 2, 0, pw, 64, 18)
+                + f'<path fill="{CREAM}" d="{DISPLAY.path(tool.name.upper(), 25, 0, 31, "middle", -.7)}"/>'
+                f'<path fill="{AMBER}" d="{MONO.path(counter, 11, sx, 51, "start", 2)}"/>'
+                f'<use href="#rt{ri}" x="{sx + cw_ + 18:.1f}" y="51"/></g>')
+        readouts.append(
+            f'<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" '
+            f'keyTimes="0;{fly_in / T:.5f};{(fly_in + .3) / T:.5f};{(L - fly_out - .05) / T:.5f};{(L - fly_out + .2) / T:.5f};1" {timing}/>'
+            f'<use href="#{rid_}" x="{cx}" y="{cy - 100 - 64}"/></g>')
+        glow_pts.append((ws, tool.color if tool.color not in (CREAM,) else AMBER))
+    gkt, gv = discrete(glow_pts, T)
+    glow_anim = (f'<animate attributeName="stop-color" values="{gv}" keyTimes="{gkt}" calcMode="discrete" '
+                 f'dur="{T:.3f}s" repeatCount="indefinite"/>')
+
+    # A faint spoked plane under the system gives the shells a floor to sit on.
+    outer = orbits[-1]
+    spokes = "".join(f'M{cx},{cy}L{x:.1f},{y:.1f}' for x, y, _ in (outer.at(f / 12) for f in range(12)))
+    plane = f'<path d="{spokes}" stroke="{SAND}" stroke-opacity=".05"/>'
 
     head = DISPLAY.path(core.title, 54, 60, 134, track=-1.8)
     blurb = SANS.wrap(core.blurb, 17, 540)
@@ -286,18 +403,21 @@ def build_core(core: Core) -> str:
         legend.append(label(f"{ri + 1:02d}", W - 60 - 250, y, 11, EMBER)
                       + label(ring.title, W - 60 - 214, y, 11, SAND)
                       + label(f"{len(ring.tools):02d}", W - 60, y, 11, ASH, "end"))
-    count = f"{total} SYSTEMS IN ORBIT"
-    extras = "".join(core.extra_art(cx, cy) for _ in [0]) if core.extra_art else ""
+    count = f"{N} SYSTEMS IN ORBIT"
+    extras = core.extra_art(cx, cy) if core.extra_art else ""
     names = "; ".join(f"{r.title.lower()}: " + ", ".join(t.name for t in r.tools) for r in core.rings)
 
     return (svg_open(W, H, f"Core {core.index}: {core.title.rstrip('.').capitalize()}",
-                     f"{core.blurb} In orbit, {names}.", "")
+                     f"{core.blurb} In orbit, {names}. Each tool in turn comes into focus at the centre.", "")
             + space(H, seed, (cx, cy, 520), 120)
             + f"<defs>{''.join(symbols)}</defs>"
-            + "".join(rails)
+            + f'<g class="fade" style="--t:.2s;--d:1.6s">{plane}{"".join(rails_back)}</g>'
             + f'<g class="fade" style="--t:.6s;--d:1.4s">{"".join(back)}</g>'
-            + f'<g class="fade" style="--t:.1s">{CORE_ART[core.key](cx, cy)}</g>'
+            + f'<g class="fade" style="--t:.1s">{nucleus(core.key, cx, cy, glow_anim)}</g>'
+            + f'<g class="fade" style="--t:.3s;--d:1.6s">{"".join(rails_front)}{"".join(badges)}</g>'
             + f'<g class="fade" style="--t:.6s;--d:1.4s">{"".join(front)}</g>'
+            + f"<defs>{''.join(readout_defs.values())}</defs>"
+            + "".join(ghosts) + "".join(readouts)
             + f'<g class="rise" style="--t:.2s">{label(f"CORE {core.index} / 03", 60, 70, 12, EMBER)}'
               f'<rect x="60" y="82" width="34" height="2" fill="{EMBER}"/></g>'
             + f'<path class="rise" style="--t:.3s" fill="{CREAM}" d="{head}"/>'
@@ -316,23 +436,23 @@ def T(name, slug=None, color=CREAM, mono=None) -> Tool:
 
 
 SOFTWARE = Core("software", "01", "SOFTWARE.",
-                "Typed front ends, real-time dashboards and the pipelines that ship them. "
-                "The sun the other two cores orbit.", [
+                "Typed front ends, real-time dashboards and the pipelines that ship them, "
+                "from the first commit to the last deploy.", [
     Ring("LANGUAGES", [T("TypeScript", "typescript", "#3178C6"), T("JavaScript", "javascript", "#F7DF1E"),
                        T("Python", "python", "#4B8BBE"), T("Java", "openjdk", "#ED8B00"), T("C", "c", "#A8B9CC"),
                        T("C++", "cplusplus", "#3C8CD6"), T("HTML5", "html5", "#E34F26"), T("CSS3", "css", "#2E8AE6"),
                        T("SQL", None, AMBER, "SQL"), T("PowerShell", "powershell", "#5391FE")],
-         rx=190, tilt=-8, dur=34),
+         rx=212, tilt=-8, dur=34),
     Ring("FRONTEND", [T("React", "react", "#61DAFB"), T("Next.js", "nextdotjs"), T("Vite", "vite", "#8C92FF"),
                       T("Tailwind CSS", "tailwindcss", "#06B6D4"), T("Redux", "redux", "#9B6FE0"),
                       T("Three.js", "threedotjs"), T("Bootstrap", "bootstrap", "#9E7BD9"),
                       T("Webpack", "webpack", "#8DD6F9")],
-         rx=290, tilt=7, dur=46, cw=False),
+         rx=312, tilt=7, dur=46, cw=False),
     Ring("DATA AND CLOUD", [T("MySQL", "mysql", "#5E9AD0"), T("Firebase", "firebase", "#FFCA28"),
                             T("Supabase", "supabase", "#3ECF8E"), T("Docker", "docker", "#2496ED"),
                             T("Kubernetes", "kubernetes", "#4F86F0"), T("GitHub Actions", "githubactions", "#2088FF"),
                             T("Netlify", "netlify", "#00C7B7"), T("Vercel", "vercel")],
-         rx=400, tilt=-4, dur=62),
+         rx=418, tilt=-4, dur=62),
     Ring("WORKSHOP", [T("Git", "git", "#F05032"), T("GitHub", "github"), T("GitLab", "gitlab", "#FC6D26"),
                       T("VS Code", "visualstudiocode", "#22A0F0"), T("Vim", "vim", "#2BB24C"),
                       T("IntelliJ IDEA", "intellijidea"), T("PyCharm", "pycharm", "#21D789"), T("npm", "npm", "#E04A4A"),
@@ -349,13 +469,13 @@ AI = Core("ai", "02", "ARTIFICIAL INTELLIGENCE.",
                               T("scikit-learn", "scikitlearn", "#F7931E"), T("NumPy", "numpy", "#4DABCF"),
                               T("Pandas", "pandas", "#E70488"), T("Jupyter", "jupyter", "#F37626"),
                               T("Google Colab", "googlecolab", "#F9AB00")],
-         rx=200, tilt=9, dur=36, cw=False),
+         rx=215, tilt=9, dur=36, cw=False),
     Ring("LANGUAGE AND SPEECH", [T("Hugging Face", "huggingface", "#FFD21E"), T("LangChain", "langchain"),
                                  T("OpenAI API", "openai"), T("Anthropic API", "anthropic", "#D97757"),
                                  T("Ollama", "ollama"), T("Whisper", None, CREAM, "WSP"),
                                  T("Speech STT / TTS", None, AMBER, "STT"), T("LLM APIs", None, AMBER, "LLM"),
                                  T("Prompt Engineering", None, AMBER, "PE")],
-         rx=320, tilt=-6, dur=52),
+         rx=340, tilt=-6, dur=52),
     Ring("AI TOOLS", [T("Claude", "claude", "#D97757"), T("Cursor", "cursor"), T("ChatGPT", "openai", "#74AA9C"),
                       T("Gemini", "googlegemini", "#8E75B2"), T("GitHub Copilot", "githubcopilot"),
                       T("Perplexity", "perplexity", "#22B8CD"), T("DeepSeek", "deepseek", "#4D6BFE"),
@@ -656,9 +776,9 @@ def build_readme(a: dict[str, str]) -> str:
 {img("hero", "LordScientist. I engineer resilient software. Roland Quarshie, computer science at KNUST in Kumasi, Ghana, building across software, AI and security.")}
 {img("divider", "")}
 {img("profile", "Profile: a little bit science, a little bit art. Curiosity matrix: drawing, novel writing, novels, history and philosophy, tech for Ghana, community.")}
-{img("core-software", "Core 01, Software: TypeScript, Python, React, Next.js, Docker, Git and 35 more tools in orbit around an amber sun.")}
-{img("core-ai", "Core 02, Artificial intelligence: PyTorch, Hugging Face, LangChain, Claude and 26 more tools in orbit around a neural core.")}
-{img("core-security", "Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit around a radar core.")}
+{img("core-software", "Core 01, Software: TypeScript, Python, React, Next.js, Docker, Git and 35 more tools in orbit; each one in turn comes into focus at the centre.")}
+{img("core-ai", "Core 02, Artificial intelligence: PyTorch, Hugging Face, LangChain, Claude and 26 more tools in orbit; each one in turn comes into focus at the centre.")}
+{img("core-security", "Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit; each one in turn comes into focus at the centre.")}
 {img("queries", "Open queries: three questions I am sitting with.")}
 {img("quotes", "Transmission log: seven aphorisms that arrive one at a time.")}
 <img src="{REPO_RAW}/telemetry-reactor.svg" width="100%" alt="Contribution telemetry: a year of weekly activity as a radial spectrum, with streaks and peak day.">

@@ -3,9 +3,9 @@
 <img src="assets/hero.da05a65d.svg" width="100%" alt="LordScientist. I engineer resilient software. Roland Quarshie, computer science at KNUST in Kumasi, Ghana, building across software, AI and security.">
 <img src="assets/divider.a3d5ea05.svg" width="100%" alt="">
 <img src="assets/profile.7cc7a847.svg" width="100%" alt="Profile: a little bit science, a little bit art. Curiosity matrix: drawing, novel writing, novels, history and philosophy, tech for Ghana, community.">
-<img src="assets/core-software.27138c75.svg" width="100%" alt="Core 01, Software: TypeScript, Python, React, Next.js, Docker, Git and 35 more tools in orbit around an amber sun.">
-<img src="assets/core-ai.a2003454.svg" width="100%" alt="Core 02, Artificial intelligence: PyTorch, Hugging Face, LangChain, Claude and 26 more tools in orbit around a neural core.">
-<img src="assets/core-security.84e456a0.svg" width="100%" alt="Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit around a radar core.">
+<img src="assets/core-software.d0826bf6.svg" width="100%" alt="Core 01, Software: TypeScript, Python, React, Next.js, Docker, Git and 35 more tools in orbit; each one in turn comes into focus at the centre.">
+<img src="assets/core-ai.a8602c14.svg" width="100%" alt="Core 02, Artificial intelligence: PyTorch, Hugging Face, LangChain, Claude and 26 more tools in orbit; each one in turn comes into focus at the centre.">
+<img src="assets/core-security.f422736d.svg" width="100%" alt="Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit; each one in turn comes into focus at the centre.">
 <img src="assets/queries.e3fc5037.svg" width="100%" alt="Open queries: three questions I am sitting with.">
 <img src="assets/quotes.d1bf4ea0.svg" width="100%" alt="Transmission log: seven aphorisms that arrive one at a time.">
 <img src="https://raw.githubusercontent.com/LordScientist/LordScientist/output/telemetry-reactor.svg" width="100%" alt="Contribution telemetry: a year of weekly activity as a radial spectrum, with streaks and peak day.">
