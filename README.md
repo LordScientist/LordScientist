@@ -1,18 +1,18 @@
 <div align="center">
 
-<img src="assets/hero.da05a65d.svg" width="100%" alt="LordScientist. I engineer resilient software. Roland Quarshie, computer science at KNUST in Kumasi, Ghana, building across software, AI and security.">
+<img src="assets/hero.23fdd3fd.svg" width="100%" alt="LordScientist. I engineer resilient software. Roland Quarshie, computer science at KNUST in Kumasi, Ghana, building across software, AI and security.">
 <img src="assets/divider.a3d5ea05.svg" width="100%" alt="">
-<img src="assets/profile.7cc7a847.svg" width="100%" alt="Profile: a little bit science, a little bit art. Curiosity matrix: drawing, novel writing, novels, history and philosophy, tech for Ghana, community.">
-<img src="assets/core-software.d0826bf6.svg" width="100%" alt="Core 01, Software: TypeScript, Python, React, Next.js, Docker, Git and 35 more tools in orbit; each one in turn comes into focus at the centre.">
-<img src="assets/core-ai.a8602c14.svg" width="100%" alt="Core 02, Artificial intelligence: PyTorch, Hugging Face, LangChain, Claude and 26 more tools in orbit; each one in turn comes into focus at the centre.">
-<img src="assets/core-security.f422736d.svg" width="100%" alt="Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit; each one in turn comes into focus at the centre.">
-<img src="assets/queries.e3fc5037.svg" width="100%" alt="Open queries: three questions I am sitting with.">
-<img src="assets/quotes.d1bf4ea0.svg" width="100%" alt="Transmission log: seven aphorisms that arrive one at a time.">
+<img src="assets/profile.1bf78181.svg" width="100%" alt="Profile: a little bit science, a little bit art. Curiosity matrix: drawing, novel writing, novels, history and philosophy, tech for Ghana, community.">
+<img src="assets/core-software.ae7ccf0d.svg" width="100%" alt="Core 01, Software: TypeScript, Python, React, Next.js, Docker, Git and 35 more tools in orbit; each one in turn comes into focus at the centre.">
+<img src="assets/core-ai.1b16c467.svg" width="100%" alt="Core 02, Artificial intelligence: PyTorch, Hugging Face, LangChain, Claude and 26 more tools in orbit; each one in turn comes into focus at the centre.">
+<img src="assets/core-security.1cc334c8.svg" width="100%" alt="Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit; each one in turn comes into focus at the centre.">
+<img src="assets/queries.b854bca1.svg" width="100%" alt="Open queries: three questions I am sitting with.">
+<img src="assets/quotes.3225ce4a.svg" width="100%" alt="Transmission log: seven aphorisms that arrive one at a time.">
 <img src="https://raw.githubusercontent.com/LordScientist/LordScientist/output/telemetry-reactor.svg" width="100%" alt="Contribution telemetry: a year of weekly activity as a radial spectrum, with streaks and peak day.">
 <img src="https://raw.githubusercontent.com/LordScientist/LordScientist/output/telemetry-skyline.svg" width="100%" alt="Commit skyline: the last year of contributions as an isometric city.">
-<img src="assets/footer.38d74c12.svg" width="100%" alt="To infinity and beyond. End of transmission.">
+<img src="assets/footer.d04d9fa5.svg" width="100%" alt="To infinity and beyond. End of transmission.">
 
-<a href="https://portfolio.lordscientist.work"><img src="assets/button-portfolio.adc54705.svg" width="240" alt="View portfolio"></a>&nbsp;&nbsp;<a href="https://www.linkedin.com/in/roland-quarshie"><img src="assets/button-linkedin.ed9ade43.svg" width="240" alt="LinkedIn"></a>
+<a href="https://portfolio.lordscientist.work"><img src="assets/button-portfolio.7b228bfc.svg" width="240" alt="View portfolio"></a>&nbsp;&nbsp;<a href="https://www.linkedin.com/in/roland-quarshie"><img src="assets/button-linkedin.f76d272b.svg" width="240" alt="LinkedIn"></a>
 
 </div>
 

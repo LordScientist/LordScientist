@@ -35,8 +35,12 @@ AMBER = "#FBBF24"     # bright accent
 FLARE = "#FFF3D6"     # hottest highlight
 CREAM = "#F5F4F0"
 SAND = "#D4C8BE"
-ASH = "#8E8277"
+ASH = "#ADA59D"     # lifted for contrast on black glass
 ALERT = "#EF5A3C"
+BLACK = "#000000"     # deep space under the glass
+ARC = "#38BDF8"       # arc-reactor blue: system status, readouts, scanners, data lines
+ARC_DEEP = "#2563EB"
+NAVY = "#0A1A3A"
 
 W = 1200
 
@@ -239,8 +243,8 @@ def glass_defs(prefix: str = "") -> str:
             f'<linearGradient id="{prefix}ge" x1="0" y1="0" x2="1" y2="1">'
             f'<stop offset="0" stop-color="#fff" stop-opacity=".34"/>'
             f'<stop offset=".35" stop-color="#fff" stop-opacity=".06"/>'
-            f'<stop offset=".75" stop-color="{AMBER}" stop-opacity=".06"/>'
-            f'<stop offset="1" stop-color="{AMBER}" stop-opacity=".3"/></linearGradient>'
+            f'<stop offset=".7" stop-color="{AMBER}" stop-opacity=".08"/>'
+            f'<stop offset="1" stop-color="{ARC}" stop-opacity=".34"/></linearGradient>'
             f'<linearGradient id="{prefix}gh" x1="0" x2="1">'
             f'<stop offset="0" stop-color="#fff" stop-opacity="0"/>'
             f'<stop offset=".3" stop-color="#fff" stop-opacity=".45"/>'
@@ -268,10 +272,11 @@ def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, sta
         dots.append(f'<circle class="{c}" cx="{x:.0f}" cy="{y:.0f}" r="{r}" '
                     f'style="animation-delay:-{rnd.uniform(0, 5):.1f}s"/>')
     planets = "".join(
-        f'<circle cx="{fx * W:.0f}" cy="{fy * h:.0f}" r="{r}" fill="url(#pl{seed})"/>'
-        f'<circle cx="{fx * W:.0f}" cy="{fy * h:.0f}" r="{r - .75}" fill="none" stroke="{FLARE}" stroke-opacity=".35" '
+        f'<circle cx="{fx * W:.0f}" cy="{fy * h:.0f}" r="{r}" fill="url(#{"plb" if (i + seed) % 2 else "pl"}{seed})"/>'
+        f'<circle cx="{fx * W:.0f}" cy="{fy * h:.0f}" r="{r - .75}" fill="none" '
+        f'stroke="{"#E0F2FE" if (i + seed) % 2 else FLARE}" stroke-opacity=".35" '
         f'stroke-width="1.5" stroke-dasharray="{r * 1.2:.0f} {r * 9:.0f}" transform="rotate(200 {fx * W:.0f} {fy * h:.0f})"/>'
-        for fx, fy, r in PLANET_LAYOUTS[seed % len(PLANET_LAYOUTS)])
+        for i, (fx, fy, r) in enumerate(PLANET_LAYOUTS[seed % len(PLANET_LAYOUTS)]))
     g = ""
     if glow:
         gx, gy, gr = glow
@@ -294,13 +299,20 @@ def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, sta
 <radialGradient id="pl{seed}" cx=".34" cy=".3" r=".75"><stop offset="0" stop-color="{FLARE}"/>
 <stop offset=".12" stop-color="{AMBER}"/><stop offset=".4" stop-color="{EMBER}"/>
 <stop offset=".75" stop-color="#4A2108"/><stop offset="1" stop-color="#1C0E05"/></radialGradient>
+<radialGradient id="plb{seed}" cx=".34" cy=".3" r=".75"><stop offset="0" stop-color="#E0F2FE"/>
+<stop offset=".14" stop-color="{ARC}"/><stop offset=".45" stop-color="{ARC_DEEP}"/>
+<stop offset=".78" stop-color="#0B1E4A"/><stop offset="1" stop-color="#020617"/></radialGradient>
+<radialGradient id="neb{seed}" cx="{W - (glow[0] if glow else W / 2):.0f}" cy="{h * .25:.0f}" r="{max(520, h * .9):.0f}" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="{ARC_DEEP}" stop-opacity=".16"/><stop offset=".5" stop-color="{NAVY}" stop-opacity=".22"/>
+<stop offset="1" stop-color="{NAVY}" stop-opacity="0"/></radialGradient>
 <filter id="frost{seed}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34"/></filter>
 <radialGradient id="vig{seed}" cx="50%" cy="50%" r="75%"><stop offset=".6" stop-color="#000" stop-opacity="0"/>
 <stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>
 <filter id="grain{seed}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
 <feColorMatrix type="saturate" values="0"/></filter></defs>
-<g clip-path="url(#frame{seed})"><rect width="{W}" height="{h}" fill="{OBSIDIAN}"/><g id="planets{seed}" opacity=".8">{planets}</g>
-<g clip-path="url(#card{seed})"><rect width="{W}" height="{h}" fill="{OBSIDIAN}" fill-opacity=".9"/>
+<g clip-path="url(#frame{seed})"><rect width="{W}" height="{h}" fill="{BLACK}"/><g id="planets{seed}" opacity=".8">{planets}</g>
+<g clip-path="url(#card{seed})"><rect width="{W}" height="{h}" fill="{BLACK}" fill-opacity=".9"/>
+<rect width="{W}" height="{h}" fill="url(#neb{seed})"/>
 <use href="#planets{seed}" filter="url(#frost{seed})" opacity=".5"/>
 <rect width="{W}" height="{h}" fill="url(#gf)"/>{grid_rect}{glow_rect}
 <g fill="{SAND}">{''.join(dots)}</g>"""
@@ -324,7 +336,14 @@ def brackets(x: float, y: float, w: float, h: float, s: float = 16, color: str =
 
 def label(text: str, x: float, y: float, size: float = 12, color: str = ASH, anchor="start",
           track: float = 2.2) -> str:
+    """Mono HUD text. Sizes are lifted ~25% (12px floor) with tighter tracking, so labels stay
+    legible when GitHub scales a 1200px panel down to the README column."""
+    size, track = max(12, size * 1.25), track * .62
     return f'<path fill="{color}" d="{MONO.path(text, size, x, y, anchor, track)}"/>'
+
+
+def label_width(text: str, size: float = 12, track: float = 2.2) -> float:
+    return MONO.width(text, max(12, size * 1.25), track * .62)
 
 
 def ticks(cx, cy, r, n, long_every=5, l1=5, l2=11, color=SAND, op=.4) -> str:
@@ -360,13 +379,13 @@ def spinner(cx, cy, dur, body, rev=False, extra_cls="") -> str:
 
 
 
-def chrome(h: int, name: str, status: str, status_color: str = AMBER, seed: int = 0) -> str:
+def chrome(h: int, name: str, status: str, status_color: str = ARC, seed: int = 0) -> str:
     """The shared panel frame: corner brackets, section name, live status."""
-    sw = MONO.width(status, 11, 2.2)
+    sw = label_width(status, 11)
     return (brackets(28, 28, W - 56, h - 56, 20, SAND, .18)
             + f'<g class="fade" style="--t:.1s">{label(name, 60, 66, 12, EMBER, track=3)}'
-            f'{label(status, W - 60, 66, 11, ASH, "end")}'
-            f'<circle class="blink" cx="{W - 60 - sw - 13:.1f}" cy="62" r="3.5" fill="{status_color}"/></g>'
+            f'{label(status, W - 60, 66, 11, SAND, "end")}'
+            f'<circle class="blink" cx="{W - 60 - sw - 15:.1f}" cy="61" r="4" fill="{status_color}"/></g>'
             f'<path class="draw" pathLength="1" style="--t:.15s;--d:1.2s" d="M60,84H{W - 60}" '
             f'stroke="{SAND}" stroke-opacity=".12"/>')
 
