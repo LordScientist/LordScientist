@@ -1,0 +1,347 @@
+"""Shared HUD toolkit for the profile README panels.
+
+Fonts are turned into vector paths (GitHub's image proxy blocks web fonts),
+and every helper returns SVG markup as a string.
+
+Fonts:  scripts/fonts/  Plus Jakarta Sans and JetBrains Mono (SIL OFL 1.1)
+Icons:  scripts/icons/  Simple Icons (CC0), plus nmap.svg from the portfolio
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import html
+import math
+import random
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+OUT = ROOT / "assets"
+
+# ── palette (from portfolio.lordscientist.work) ──────────────────────────
+OBSIDIAN = "#0B0A09"
+PANEL = "#15110E"
+EMBER = "#D97706"     # brand accent
+AMBER = "#FBBF24"     # bright accent
+FLARE = "#FFF3D6"     # hottest highlight
+CREAM = "#F5F4F0"
+SAND = "#D4C8BE"
+ASH = "#8E8277"
+ALERT = "#EF5A3C"
+
+W = 1200
+
+
+# ── fonts: text → vector paths ───────────────────────────────────────────
+def fmt(v: float) -> str:
+    s = f"{v:.1f}"
+    return s[:-2] if s.endswith(".0") else s
+
+
+class Face:
+    def __init__(self, path: Path, wght: int):
+        font = TTFont(str(path))
+        if "fvar" in font:
+            font = instantiateVariableFont(font, {"wght": wght})
+        self.font = font
+        self.glyphs = font.getGlyphSet()
+        self.cmap = font.getBestCmap()
+        self.upm = font["head"].unitsPerEm
+        self.hmtx = font["hmtx"]
+        self.kern = self._kerning()
+
+    def _kerning(self):
+        pair: dict[tuple[str, str], int] = {}
+        cls: list = []
+        if "GPOS" not in self.font:
+            return pair, cls
+        for lookup in self.font["GPOS"].table.LookupList.Lookup:
+            for st in lookup.SubTable:
+                t = lookup.LookupType
+                if t == 9:
+                    t, st = st.ExtensionLookupType, st.ExtSubTable
+                if t != 2:
+                    continue
+                if st.Format == 1:
+                    firsts = st.Coverage.glyphs
+                    for i, ps in enumerate(st.PairSet):
+                        for rec in ps.PairValueRecord:
+                            v = getattr(rec.Value1, "XAdvance", 0) if rec.Value1 else 0
+                            if v:
+                                pair.setdefault((firsts[i], rec.SecondGlyph), v)
+                elif st.Format == 2:
+                    cls.append((set(st.Coverage.glyphs), st.ClassDef1.classDefs,
+                                st.ClassDef2.classDefs, st.Class1Record))
+        return pair, cls
+
+    def kern_value(self, a: str, b: str) -> int:
+        pair, cls = self.kern
+        if (a, b) in pair:
+            return pair[(a, b)]
+        for cov, c1, c2, recs in cls:
+            if a in cov:
+                r = recs[c1.get(a, 0)].Class2Record[c2.get(b, 0)]
+                v = getattr(r.Value1, "XAdvance", 0) if r.Value1 else 0
+                if v:
+                    return v
+        return 0
+
+    def gname(self, ch: str) -> str:
+        return self.cmap.get(ord(ch)) or self.cmap[ord("?")]
+
+    def width(self, text: str, size: float, track: float = 0) -> float:
+        s, w, prev = size / self.upm, 0.0, None
+        for ch in text:
+            g = self.gname(ch)
+            if prev:
+                w += self.kern_value(prev, g) * s
+            w += self.hmtx[g][0] * s + track
+            prev = g
+        return w - track if text else 0.0
+
+    def glyphs_at(self, text: str, size: float, x: float, y: float,
+                  anchor: str = "start", track: float = 0):
+        s = size / self.upm
+        total = self.width(text, size, track)
+        x -= {"start": 0, "middle": total / 2, "end": total}[anchor]
+        out, prev = [], None
+        for ch in text:
+            g = self.gname(ch)
+            if prev:
+                x += self.kern_value(prev, g) * s
+            adv = self.hmtx[g][0] * s
+            if not ch.isspace():
+                pen = SVGPathPen(self.glyphs, ntos=fmt)
+                self.glyphs[g].draw(TransformPen(pen, (s, 0, 0, -s, x, y)))
+                d = pen.getCommands()
+                if d:
+                    out.append((ch, d, x, adv))
+            x += adv + track
+            prev = g
+        return out
+
+    def path(self, text, size, x, y, anchor="start", track=0) -> str:
+        return "".join(d for _, d, _, _ in self.glyphs_at(text, size, x, y, anchor, track))
+
+    def wrap(self, text: str, size: float, max_w: float, track: float = 0) -> list[str]:
+        lines, cur = [], ""
+        for word in text.split():
+            trial = f"{cur} {word}".strip()
+            if self.width(trial, size, track) <= max_w or not cur:
+                cur = trial
+            else:
+                lines.append(cur)
+                cur = word
+        return lines + ([cur] if cur else [])
+
+
+JAKARTA = HERE / "fonts" / "PlusJakartaSans-VF.ttf"
+JETBRAINS = HERE / "fonts" / "JetBrainsMono-VF.ttf"
+DISPLAY = Face(JAKARTA, 800)
+SANS_MED = Face(JAKARTA, 500)
+BOLD = Face(JAKARTA, 700)
+SANS = Face(JAKARTA, 400)
+MONO = Face(JETBRAINS, 500)
+MONO_B = Face(JETBRAINS, 800)
+
+
+def ring_text(face: Face, text: str, size: float, cx: float, cy: float, r: float,
+              track: float = 0) -> str:
+    """Set text around a circle, clockwise from 12 o'clock."""
+    parts, arc = [], 0.0
+    circ = 2 * math.pi * r
+    for ch in text:
+        adv = face.width(ch, size) + track
+        ang = (arc + adv / 2) / circ * 360
+        if not ch.isspace():
+            d = face.path(ch, size, -face.width(ch, size) / 2, 0)
+            parts.append(f'<path transform="rotate({ang:.2f} {cx} {cy}) translate({cx} {cy - r})" d="{d}"/>')
+        arc += adv
+    return "".join(parts)
+
+
+# ── icons ────────────────────────────────────────────────────────────────
+@dataclass
+class Tool:
+    name: str
+    slug: str | None = None     # file in scripts/icons
+    color: str = CREAM
+    mono: str | None = None     # monogram when there is no mark
+
+
+def icon_symbol(tool: Tool, sid: str) -> str:
+    if tool.slug:
+        raw = (HERE / "icons" / f"{tool.slug}.svg").read_text()
+        raw = re.sub(r"<title>.*?</title>", "", raw)
+        inner = raw[raw.index(">") + 1: raw.rindex("</svg>")]
+        return f'<symbol id="{sid}" viewBox="0 0 24 24">{inner}</symbol>'
+    text = tool.mono or tool.name[:2].upper()
+    size = {1: 14, 2: 12, 3: 9.6}.get(len(text), 8)
+    d = MONO_B.path(text, size, 12, 12 + size * 0.36, "middle")
+    return f'<symbol id="{sid}" viewBox="0 0 24 24"><path d="{d}"/></symbol>'
+
+
+# ── shared scenery ───────────────────────────────────────────────────────
+REDUCED = "@media (prefers-reduced-motion: reduce){*{animation:none!important}}"
+
+BASE_CSS = """
+.tw1{animation:tw 3.4s ease-in-out infinite}
+.tw2{animation:tw 5.2s ease-in-out infinite;opacity:.5}
+.tw3{opacity:.25}
+@keyframes tw{0%,100%{opacity:.15}50%{opacity:.85}}
+.spin{animation:spin var(--d,40s) linear infinite}
+.spin.rev{animation-direction:reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+.draw{stroke-dasharray:1;animation:draw var(--d,1.6s) cubic-bezier(.6,0,.2,1) var(--t,0s) both}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.fade{animation:fade var(--d,1s) ease var(--t,0s) both}
+@keyframes fade{from{opacity:0}}
+.rise{animation:rise var(--d,.9s) cubic-bezier(.2,.7,.2,1) var(--t,0s) both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+.blink{animation:blink 1.6s steps(1) infinite}
+@keyframes blink{50%{opacity:.15}}
+"""
+
+
+def svg_open(w: int, h: int, title: str, desc: str, css: str) -> str:
+    title, desc = html.escape(title, quote=False), html.escape(desc, quote=False)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+            f'role="img" aria-labelledby="t d"><title id="t">{title}</title><desc id="d">{desc}</desc>'
+            f"<style>{BASE_CSS}{css}{REDUCED}</style>")
+
+
+def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, stars: int = 90,
+          grid: bool = True) -> str:
+    rnd = random.Random(seed)
+    dots = []
+    for _ in range(stars):
+        x, y = rnd.uniform(6, W - 6), rnd.uniform(6, h - 6)
+        r = rnd.choice([.5, .6, .7, .8, 1.0, 1.3])
+        c = rnd.choice(["tw1", "tw2", "tw3", "tw3"])
+        dots.append(f'<circle class="{c}" cx="{x:.0f}" cy="{y:.0f}" r="{r}" '
+                    f'style="animation-delay:-{rnd.uniform(0, 5):.1f}s"/>')
+    g = ""
+    if glow:
+        gx, gy, gr = glow
+        g = (f'<radialGradient id="glow{seed}" cx="{gx}" cy="{gy}" r="{gr}" gradientUnits="userSpaceOnUse">'
+             f'<stop offset="0" stop-color="{EMBER}" stop-opacity=".22"/>'
+             f'<stop offset=".45" stop-color="{EMBER}" stop-opacity=".06"/>'
+             f'<stop offset="1" stop-color="{EMBER}" stop-opacity="0"/></radialGradient>')
+    grid_defs = grid_rect = ""
+    if grid:
+        grid_defs = (f'<pattern id="grid{seed}" width="40" height="40" patternUnits="userSpaceOnUse">'
+                     f'<path d="M40 0H0V40" fill="none" stroke="{SAND}" stroke-opacity=".05"/></pattern>'
+                     f'<radialGradient id="gm{seed}"><stop offset=".2" stop-color="#fff"/>'
+                     f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+                     f'<mask id="gmask{seed}"><rect width="{W}" height="{h}" fill="url(#gm{seed})"/></mask>')
+        grid_rect = f'<rect width="{W}" height="{h}" fill="url(#grid{seed})" mask="url(#gmask{seed})"/>'
+    glow_rect = f'<rect width="{W}" height="{h}" fill="url(#glow{seed})"/>' if glow else ""
+    return f"""<defs>{g}{grid_defs}
+<clipPath id="frame{seed}"><rect width="{W}" height="{h}" rx="18"/></clipPath>
+<radialGradient id="vig{seed}" cx="50%" cy="50%" r="75%"><stop offset=".55" stop-color="#000" stop-opacity="0"/>
+<stop offset="1" stop-color="#000" stop-opacity=".7"/></radialGradient>
+<filter id="grain{seed}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
+<feColorMatrix type="saturate" values="0"/></filter></defs>
+<g clip-path="url(#frame{seed})"><rect width="{W}" height="{h}" fill="{OBSIDIAN}"/>{grid_rect}{glow_rect}
+<g fill="{SAND}">{''.join(dots)}</g>"""
+
+
+def space_close(h: int, seed: int) -> str:
+    return (f'<rect width="{W}" height="{h}" filter="url(#grain{seed})" opacity=".05"/>'
+            f'<rect width="{W}" height="{h}" fill="url(#vig{seed})"/>'
+            f'<rect x=".5" y=".5" width="{W - 1}" height="{h - 1}" rx="18" fill="none" stroke="{SAND}" stroke-opacity=".08"/></g>')
+
+
+def brackets(x: float, y: float, w: float, h: float, s: float = 16, color: str = SAND,
+             op: float = .35) -> str:
+    p = (f"M{x},{y + s}V{y}H{x + s} M{x + w - s},{y}H{x + w}V{y + s} "
+         f"M{x + w},{y + h - s}V{y + h}H{x + w - s} M{x + s},{y + h}H{x}V{y + h - s}")
+    return f'<path d="{p}" fill="none" stroke="{color}" stroke-opacity="{op}" stroke-width="1.2"/>'
+
+
+def label(text: str, x: float, y: float, size: float = 12, color: str = ASH, anchor="start",
+          track: float = 2.2) -> str:
+    return f'<path fill="{color}" d="{MONO.path(text, size, x, y, anchor, track)}"/>'
+
+
+def ticks(cx, cy, r, n, long_every=5, l1=5, l2=11, color=SAND, op=.4) -> str:
+    d = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        ln = l2 if i % long_every == 0 else l1
+        d.append(f"M{cx + r * math.cos(a):.1f},{cy + r * math.sin(a):.1f}"
+                 f"L{cx + (r - ln) * math.cos(a):.1f},{cy + (r - ln) * math.sin(a):.1f}")
+    return f'<path d="{"".join(d)}" stroke="{color}" stroke-opacity="{op}"/>'
+
+
+def arc_path(cx, cy, r, a0, a1) -> str:
+    a0r, a1r = math.radians(a0), math.radians(a1)
+    large = 1 if (a1 - a0) % 360 > 180 else 0
+    return (f"M{cx + r * math.cos(a0r):.1f},{cy + r * math.sin(a0r):.1f}"
+            f"A{r},{r} 0 {large} 1 {cx + r * math.cos(a1r):.1f},{cy + r * math.sin(a1r):.1f}")
+
+
+def orbit_path(cx, cy, rx, ry, tilt, cw=True) -> str:
+    a = math.radians(tilt)
+    p0 = (cx + rx * math.cos(a), cy + rx * math.sin(a))
+    p1 = (cx - rx * math.cos(a), cy - rx * math.sin(a))
+    sw = 1 if cw else 0
+    return (f"M{p0[0]:.1f},{p0[1]:.1f}A{rx},{ry:.1f} {tilt} 1 {sw} {p1[0]:.1f},{p1[1]:.1f}"
+            f"A{rx},{ry:.1f} {tilt} 1 {sw} {p0[0]:.1f},{p0[1]:.1f}")
+
+
+def spinner(cx, cy, dur, body, rev=False, extra_cls="") -> str:
+    return (f'<g class="spin{" rev" if rev else ""} {extra_cls}" '
+            f'style="--d:{dur}s;transform-origin:{cx}px {cy}px">{body}</g>')
+
+
+
+
+def chrome(h: int, name: str, status: str, status_color: str = AMBER, seed: int = 0) -> str:
+    """The shared panel frame: corner brackets, section name, live status."""
+    sw = MONO.width(status, 11, 2.2)
+    return (brackets(28, 28, W - 56, h - 56, 20, SAND, .18)
+            + f'<g class="fade" style="--t:.1s">{label(name, 60, 66, 12, EMBER, track=3)}'
+            f'{label(status, W - 60, 66, 11, ASH, "end")}'
+            f'<circle class="blink" cx="{W - 60 - sw - 13:.1f}" cy="62" r="3.5" fill="{status_color}"/></g>'
+            f'<path class="draw" pathLength="1" style="--t:.15s;--d:1.2s" d="M60,84H{W - 60}" '
+            f'stroke="{SAND}" stroke-opacity=".12"/>')
+
+
+# Line icons in the portfolio's style (Lucide geometry, 24×24, stroked).
+LINE_ICONS = {
+    "drawing": '<path d="M14 2 18 6 7 17H3v-4Z"/><path d="M3 22h18"/>',
+    "writing": '<path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>'
+               '<circle cx="11" cy="11" r="2"/>',
+    "novel": '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+    "philosophy": '<path d="M3 21h18M4 18h16M6 18V7M12 18V7M18 18V7"/><path d="M4 7c0-2 3-3 8-3s8 1 8 3"/>',
+    "ghana": '<path d="m12 3 2.5 5.5 6 .5-4.5 4 1.5 6-5.5-3.5L6.5 19 8 13 3.5 9l6-.5z"/>',
+    "community": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>'
+                 '<path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+}
+
+
+def line_icon(key: str, x: float, y: float, size: float = 26, color: str = AMBER, cls: str = "") -> str:
+    s = size / 24
+    return (f'<g class="{cls}" transform="translate({x} {y}) scale({s:.3f})" fill="none" stroke="{color}" '
+            f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{LINE_ICONS[key]}</g>')
+
+
+def write_hashed(out_dir: Path, name: str, svg: str) -> str:
+    """Write name.<hash>.svg, delete older versions, return the new file name."""
+    digest = hashlib.sha1(svg.encode()).hexdigest()[:8]
+    fname = f"{name}.{digest}.svg"
+    for old in out_dir.glob(f"{name}.*.svg"):
+        if old.name != fname and re.fullmatch(rf"{re.escape(name)}\.[0-9a-f]{{8}}\.svg", old.name):
+            old.unlink()
+    (out_dir / fname).write_text(svg, encoding="utf-8")
+    return fname
