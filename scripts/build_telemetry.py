@@ -139,7 +139,7 @@ def build_reactor(s: Stats) -> str:
             lab = dt.date.fromisoformat(wk[0][0]).strftime("%b").upper()
             rr = r0 + span + 26
             lx, ly = cx + rr * math.cos(ar), cy + rr * math.sin(ar)
-            months.append(f'<path fill="{ASH}" d="{MONO.path(lab, 10, lx, ly + 4, "middle", 1.5)}"/>')
+            months.append(f'<path fill="{SAND}" d="{MONO.path(lab, 12.5, lx, ly + 4.5, "middle", 1)}"/>')
         elif i == 0:
             seen.add(m)
     # current week marker
@@ -178,9 +178,9 @@ def build_reactor(s: Stats) -> str:
              f'{label(f"BEST WEEKDAY  {s.best_weekday}", gx + gw, gy - 18, 11, ASH, "end")}'
              f'<g stroke="{SAND}" stroke-opacity=".07">{grid}</g>'
              f'<path d="{area}" fill="url(#area)"/></g>'
-             f'<path class="draw" pathLength="1" style="--t:1.7s;--d:1.6s" d="{line}" fill="none" stroke="{AMBER}" '
+             f'<path class="draw" pathLength="1" style="--t:1.7s;--d:1.6s" d="{line}" fill="none" stroke="{ARC}" '
              f'stroke-width="1.8" stroke-linejoin="round"/>'
-             f'<g class="fade" style="--t:3.2s"><circle r="9" fill="{AMBER}" opacity=".2"/><circle r="3.5" fill="{FLARE}"/>'
+             f'<g class="fade" style="--t:3.2s"><circle r="9" fill="{ARC}" opacity=".25"/><circle r="3.5" fill="#E0F2FE"/>'
              f'<animateMotion path="{line}" dur="6s" begin="3.2s" repeatCount="indefinite"/></g>')
 
     css = COUNTER_CSS
@@ -188,11 +188,11 @@ def build_reactor(s: Stats) -> str:
                      f"{s.total:,} contributions in the last year. Current streak {s.current} days, longest "
                      f"{s.longest} days, {s.active} active days, peak {s.peak_count} on {s.peak_date}.", css)
             + space(H, 31, (cx, cy, 420), 80)
-            + f"""<defs><linearGradient id="sw" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{AMBER}" stop-opacity=".22"/>
-<stop offset="1" stop-color="{AMBER}" stop-opacity="0"/></linearGradient>
-<linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{AMBER}" stop-opacity=".28"/>
-<stop offset="1" stop-color="{AMBER}" stop-opacity="0"/></linearGradient></defs>"""
-            + chrome(H, "TELEMETRY", f"SYNCED  {nice_date(s.last_date)}")
+            + f"""<defs><linearGradient id="sw" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{ARC}" stop-opacity=".26"/>
+<stop offset="1" stop-color="{ARC}" stop-opacity="0"/></linearGradient>
+<linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{ARC}" stop-opacity=".26"/>
+<stop offset="1" stop-color="{ARC}" stop-opacity="0"/></linearGradient></defs>"""
+            + chrome(H, "TELEMETRY", "SYNCED  " + dt.datetime.now(dt.timezone.utc).strftime("%d %b %H:%M UTC").upper())
             + f'<g class="fade" style="--t:.3s">{spinner(cx, cy, 80, ticks(cx, cy, r0 - 8, 106, 8, 3, 7, SAND, .35))}</g>'
             + f'<g class="fade" style="--t:2s">{sweep}</g>'
             + f'<circle class="fade" style="--t:1.2s" cx="{cx}" cy="{cy}" r="{r0 + span + 12}" fill="none" stroke="{SAND}" '
@@ -200,8 +200,8 @@ def build_reactor(s: Stats) -> str:
             + "".join(bars) + f'<g class="fade" style="--t:1.4s">{"".join(months)}</g>'
             + f'<circle cx="{cx}" cy="{cy}" r="82" fill="{PANEL}" stroke="{EMBER}" stroke-opacity=".7" stroke-width="1.5"/>'
             + counter(s.total, 40, cx, cy + 12, "middle", .5)
-            + label("CONTRIBUTIONS", cx, cy + 36, 9, ASH, "middle", 2)
-            + label("LAST 12 MONTHS", cx, cy - 28, 9, EMBER, "middle", 2)
+            + label("CONTRIBUTIONS", cx, cy + 38, 9, SAND, "middle", 2)
+            + label("LAST 12 MONTHS", cx, cy - 30, 9, ARC, "middle", 2)
             + f'<circle class="blink" cx="{now_x:.1f}" cy="{now_y:.1f}" r="3.5" fill="{FLARE}"/>'
             + f'<path class="rise" style="--t:.9s" fill="{CREAM}" d="{DISPLAY.path("SIGNAL STRENGTH.", 34, x0, 128, track=-1)}"/>'
             + "".join(ro) + scope
@@ -264,12 +264,12 @@ def build_skyline(s: Stats) -> str:
         if w == 0:
             continue
         x, y = P(w, 7.6)
-        months.append(f'<path fill="{ASH}" d="{MONO.path(dt.date.fromisoformat(week[0][0]).strftime("%b").upper(), 10, x, y + 14, "middle", 1.5)}"/>')
+        months.append(f'<path fill="{ASH}" d="{MONO.path(dt.date.fromisoformat(week[0][0]).strftime("%b").upper(), 12.5, x, y + 15, "middle", 1)}"/>')
     s0, s1 = P(0, 0), P(0, 7)
     e0 = P(n, 0)
     scan = (f'<g class="fade" style="--t:3s"><g><animateTransform attributeName="transform" type="translate" '
             f'values="0 0;{e0[0] - s0[0]:.1f} {e0[1] - s0[1]:.1f}" dur="7s" begin="3s" repeatCount="indefinite"/>'
-            f'<path d="M{s0[0]:.1f},{s0[1]:.1f}L{s1[0]:.1f},{s1[1]:.1f}" stroke="{AMBER}" stroke-width="2" stroke-linecap="round"/>'
+            f'<path d="M{s0[0]:.1f},{s0[1]:.1f}L{s1[0]:.1f},{s1[1]:.1f}" stroke="{ARC}" stroke-width="2" stroke-linecap="round"/>'
             f'<path d="M{s0[0]:.1f},{s0[1]:.1f}L{s1[0]:.1f},{s1[1]:.1f}L{s1[0]:.1f},{s1[1] - 60:.1f}L{s0[0]:.1f},{s0[1] - 60:.1f}Z" fill="url(#plane)"/>'
             f'</g></g>')
     beacon = ""
@@ -286,12 +286,12 @@ def build_skyline(s: Stats) -> str:
                      f"The last year of GitHub contributions as an isometric city, {s.total:,} in total, "
                      f"from {first} to {last}. Each tower is one day.", "")
             + space(H, 32, (W / 2, 380, 560), 70)
-            + f"""<defs><linearGradient id="plane" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{AMBER}" stop-opacity=".22"/>
-<stop offset="1" stop-color="{AMBER}" stop-opacity="0"/></linearGradient>
+            + f"""<defs><linearGradient id="plane" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{ARC}" stop-opacity=".24"/>
+<stop offset="1" stop-color="{ARC}" stop-opacity="0"/></linearGradient>
 <linearGradient id="beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{FLARE}"/><stop offset="1" stop-color="{AMBER}" stop-opacity="0"/></linearGradient></defs>"""
             + chrome(H, "TELEMETRY", f"{s.total:,} CONTRIBUTIONS  /  12 MONTHS")
             + f'<path class="rise" style="--t:.2s" fill="{CREAM}" d="{DISPLAY.path("COMMIT SKYLINE.", 34, 60, 132, track=-1)}"/>'
-            + f'<path class="rise" style="--t:.3s" fill="{ASH}" d="{SANS.path("One tower per day. The taller it stands, the more I shipped.", 16, 60, 162)}"/>'
+            + f'<path class="rise" style="--t:.3s" fill="{ASH}" d="{SANS.path("One tower per day. The taller it stands, the more I shipped.", 18, 60, 164)}"/>'
             + f'<g class="fade" style="--t:.3s" fill="{SAND}" fill-opacity=".07" stroke="{SAND}" stroke-opacity=".10" stroke-width=".6">{"".join(tiles)}</g>'
             + scan
             + "".join(towers)
