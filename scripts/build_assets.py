@@ -543,10 +543,9 @@ def build_profile() -> str:
     for i, (key, title, desc) in enumerate(INTERESTS):
         cx_, cy_ = mx + (i % 2) * (mw + gap), my + (i // 2) * (mh + gap)
         desc_lines = SANS.wrap(desc, 14, mw - 40)
-        body = (f'<rect x="{cx_}" y="{cy_}" width="{mw}" height="{mh}" rx="12" fill="{PANEL}" fill-opacity=".7" '
-                f'stroke="{SAND}" stroke-opacity=".12"/>'
-                f'<rect class="scan" style="animation-delay:{i * 2.2 + 1.5:.1f}s" x="{cx_}" y="{cy_}" width="{mw}" '
-                f'height="{mh}" rx="12" fill="none" stroke="{AMBER}" stroke-width="1.4"/>'
+        body = (glass_card(cx_, cy_, mw, mh, 14)
+                + f'<rect class="scan" style="animation-delay:{i * 2.2 + 1.5:.1f}s" x="{cx_}" y="{cy_}" width="{mw}" '
+                f'height="{mh}" rx="14" fill="none" stroke="{AMBER}" stroke-width="1.4"/>'
                 + line_icon(key, cx_ + 20, cy_ + 20, 24)
                 + f'<path fill="{CREAM}" d="{BOLD.path(title, 16, cx_ + 20, cy_ + 76)}"/>'
                 + "".join(f'<path fill="{ASH}" d="{SANS.path(ln, 13.5, cx_ + 20, cy_ + 99 + j * 19)}"/>'
@@ -610,18 +609,24 @@ def build_queries() -> str:
 
 # ── 8. link buttons ─────────────────────────────────────────────────────
 def build_button(text: str) -> str:
+    """A glass pill: frosted ember light behind a milky pane, with a sheen that sweeps across."""
     bw, bh = 340, 64
+    r = bh / 2 - 1
     tw = MONO.width(text, 13, 2.6)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{bw}" height="{bh}" viewBox="0 0 {bw} {bh}" role="img" '
-            f'aria-label="{html.escape(text)}"><style>.sh{{animation:sh 4s ease-in-out 1s infinite both}}'
-            f'@keyframes sh{{0%{{transform:translateX(-120px)}}40%,100%{{transform:translateX({bw + 120}px)}}}}{REDUCED}</style>'
-            f'<defs><clipPath id="pill"><rect x="1" y="1" width="{bw - 2}" height="{bh - 2}" rx="{bh / 2 - 1}"/></clipPath>'
-            f'<linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="{AMBER}" stop-opacity="0"/>'
-            f'<stop offset=".5" stop-color="{AMBER}" stop-opacity=".22"/><stop offset="1" stop-color="{AMBER}" stop-opacity="0"/>'
+            f'aria-label="{html.escape(text)}"><style>.sh{{animation:sh 4.5s ease-in-out 1s infinite both}}'
+            f'@keyframes sh{{0%{{transform:translateX(-140px)}}40%,100%{{transform:translateX({bw + 140}px)}}}}{REDUCED}</style>'
+            f'<defs>{glass_defs()}<clipPath id="pill"><rect x="1" y="1" width="{bw - 2}" height="{bh - 2}" rx="{r}"/></clipPath>'
+            f'<radialGradient id="ember" cx=".5" cy="1.1" r=".75"><stop offset="0" stop-color="{EMBER}" stop-opacity=".42"/>'
+            f'<stop offset=".55" stop-color="{EMBER}" stop-opacity=".1"/><stop offset="1" stop-color="{EMBER}" stop-opacity="0"/></radialGradient>'
+            f'<linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+            f'<stop offset=".5" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>'
             f'</linearGradient></defs>'
-            f'<g clip-path="url(#pill)"><rect width="{bw}" height="{bh}" fill="{PANEL}"/>'
-            f'<rect class="sh" x="-100" y="0" width="100" height="{bh}" fill="url(#g)" transform="skewX(-20)"/></g>'
-            f'<rect x="1" y="1" width="{bw - 2}" height="{bh - 2}" rx="{bh / 2 - 1}" fill="none" stroke="{EMBER}" stroke-opacity=".6"/>'
+            f'<g clip-path="url(#pill)"><rect width="{bw}" height="{bh}" fill="{OBSIDIAN}" fill-opacity=".86"/>'
+            f'<rect width="{bw}" height="{bh}" fill="url(#ember)"/><rect width="{bw}" height="{bh}" fill="url(#gf)"/>'
+            f'<g class="sh"><rect x="-110" y="0" width="90" height="{bh}" fill="url(#g)" transform="skewX(-20)"/></g></g>'
+            f'<rect x="1" y="1" width="{bw - 2}" height="{bh - 2}" rx="{r}" fill="none" stroke="url(#ge)" stroke-width="1.2"/>'
+            f'<path d="M{r},{1.8}H{bw - r}" stroke="url(#gh)" stroke-width="1.2"/>'
             f'<path fill="{CREAM}" d="{MONO.path(text, 13, (bw - tw) / 2, bh / 2 + 5, track=2.6)}"/></svg>')
 
 

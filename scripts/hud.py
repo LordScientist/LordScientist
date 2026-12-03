@@ -219,22 +219,65 @@ def svg_open(w: int, h: int, title: str, desc: str, css: str) -> str:
             f"<style>{BASE_CSS}{css}{REDUCED}</style>")
 
 
+GLASS_M, GLASS_RX = 12, 24   # glass card inset and corner radius
+
+# Planet layouts behind the glass: (x, y, r) as fractions of width/height and px radius.
+PLANET_LAYOUTS = [
+    [(.985, .02, 96), (.32, .78, 70)],
+    [(.015, .04, 82), (.74, .68, 78)],
+    [(.985, .98, 100), (.22, .3, 64)],
+    [(.015, .97, 90), (.8, .26, 70)],
+]
+
+
+def glass_defs(prefix: str = "") -> str:
+    """Gradients shared by every glass surface in one SVG."""
+    return (f'<linearGradient id="{prefix}gf" x1="0" y1="0" x2="1" y2="1">'
+            f'<stop offset="0" stop-color="#fff" stop-opacity=".085"/>'
+            f'<stop offset=".45" stop-color="#fff" stop-opacity=".02"/>'
+            f'<stop offset="1" stop-color="#fff" stop-opacity=".045"/></linearGradient>'
+            f'<linearGradient id="{prefix}ge" x1="0" y1="0" x2="1" y2="1">'
+            f'<stop offset="0" stop-color="#fff" stop-opacity=".34"/>'
+            f'<stop offset=".35" stop-color="#fff" stop-opacity=".06"/>'
+            f'<stop offset=".75" stop-color="{AMBER}" stop-opacity=".06"/>'
+            f'<stop offset="1" stop-color="{AMBER}" stop-opacity=".3"/></linearGradient>'
+            f'<linearGradient id="{prefix}gh" x1="0" x2="1">'
+            f'<stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+            f'<stop offset=".3" stop-color="#fff" stop-opacity=".45"/>'
+            f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>')
+
+
+def glass_card(x: float, y: float, w: float, h: float, rx: float = 14, prefix: str = "") -> str:
+    """A frosted pane: milky fill, a lit top-left edge and a specular line."""
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="url(#{prefix}gf)"/>'
+            f'<rect x="{x + .5}" y="{y + .5}" width="{w - 1}" height="{h - 1}" rx="{rx}" fill="none" '
+            f'stroke="url(#{prefix}ge)"/>'
+            f'<path d="M{x + rx},{y + .8}H{x + w - rx}" stroke="url(#{prefix}gh)" stroke-width="1.2"/>')
+
+
 def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, stars: int = 90,
           grid: bool = True) -> str:
+    """Open a panel: planets behind a frosted glass card, starfield and grid on the glass."""
     rnd = random.Random(seed)
+    m, rx = GLASS_M, GLASS_RX
     dots = []
     for _ in range(stars):
-        x, y = rnd.uniform(6, W - 6), rnd.uniform(6, h - 6)
+        x, y = rnd.uniform(m + 6, W - m - 6), rnd.uniform(m + 6, h - m - 6)
         r = rnd.choice([.5, .6, .7, .8, 1.0, 1.3])
         c = rnd.choice(["tw1", "tw2", "tw3", "tw3"])
         dots.append(f'<circle class="{c}" cx="{x:.0f}" cy="{y:.0f}" r="{r}" '
                     f'style="animation-delay:-{rnd.uniform(0, 5):.1f}s"/>')
+    planets = "".join(
+        f'<circle cx="{fx * W:.0f}" cy="{fy * h:.0f}" r="{r}" fill="url(#pl{seed})"/>'
+        f'<circle cx="{fx * W:.0f}" cy="{fy * h:.0f}" r="{r - .75}" fill="none" stroke="{FLARE}" stroke-opacity=".35" '
+        f'stroke-width="1.5" stroke-dasharray="{r * 1.2:.0f} {r * 9:.0f}" transform="rotate(200 {fx * W:.0f} {fy * h:.0f})"/>'
+        for fx, fy, r in PLANET_LAYOUTS[seed % len(PLANET_LAYOUTS)])
     g = ""
     if glow:
         gx, gy, gr = glow
         g = (f'<radialGradient id="glow{seed}" cx="{gx}" cy="{gy}" r="{gr}" gradientUnits="userSpaceOnUse">'
-             f'<stop offset="0" stop-color="{EMBER}" stop-opacity=".22"/>'
-             f'<stop offset=".45" stop-color="{EMBER}" stop-opacity=".06"/>'
+             f'<stop offset="0" stop-color="{EMBER}" stop-opacity=".2"/>'
+             f'<stop offset=".45" stop-color="{EMBER}" stop-opacity=".05"/>'
              f'<stop offset="1" stop-color="{EMBER}" stop-opacity="0"/></radialGradient>')
     grid_defs = grid_rect = ""
     if grid:
@@ -245,20 +288,31 @@ def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, sta
                      f'<mask id="gmask{seed}"><rect width="{W}" height="{h}" fill="url(#gm{seed})"/></mask>')
         grid_rect = f'<rect width="{W}" height="{h}" fill="url(#grid{seed})" mask="url(#gmask{seed})"/>'
     glow_rect = f'<rect width="{W}" height="{h}" fill="url(#glow{seed})"/>' if glow else ""
-    return f"""<defs>{g}{grid_defs}
+    return f"""<defs>{g}{grid_defs}{glass_defs()}
 <clipPath id="frame{seed}"><rect width="{W}" height="{h}" rx="18"/></clipPath>
-<radialGradient id="vig{seed}" cx="50%" cy="50%" r="75%"><stop offset=".55" stop-color="#000" stop-opacity="0"/>
-<stop offset="1" stop-color="#000" stop-opacity=".7"/></radialGradient>
+<clipPath id="card{seed}"><rect x="{m}" y="{m}" width="{W - 2 * m}" height="{h - 2 * m}" rx="{rx}"/></clipPath>
+<radialGradient id="pl{seed}" cx=".34" cy=".3" r=".75"><stop offset="0" stop-color="{FLARE}"/>
+<stop offset=".12" stop-color="{AMBER}"/><stop offset=".4" stop-color="{EMBER}"/>
+<stop offset=".75" stop-color="#4A2108"/><stop offset="1" stop-color="#1C0E05"/></radialGradient>
+<filter id="frost{seed}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34"/></filter>
+<radialGradient id="vig{seed}" cx="50%" cy="50%" r="75%"><stop offset=".6" stop-color="#000" stop-opacity="0"/>
+<stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>
 <filter id="grain{seed}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
 <feColorMatrix type="saturate" values="0"/></filter></defs>
-<g clip-path="url(#frame{seed})"><rect width="{W}" height="{h}" fill="{OBSIDIAN}"/>{grid_rect}{glow_rect}
+<g clip-path="url(#frame{seed})"><rect width="{W}" height="{h}" fill="{OBSIDIAN}"/><g id="planets{seed}" opacity=".8">{planets}</g>
+<g clip-path="url(#card{seed})"><rect width="{W}" height="{h}" fill="{OBSIDIAN}" fill-opacity=".9"/>
+<use href="#planets{seed}" filter="url(#frost{seed})" opacity=".5"/>
+<rect width="{W}" height="{h}" fill="url(#gf)"/>{grid_rect}{glow_rect}
 <g fill="{SAND}">{''.join(dots)}</g>"""
 
 
 def space_close(h: int, seed: int) -> str:
+    m, rx = GLASS_M, GLASS_RX
     return (f'<rect width="{W}" height="{h}" filter="url(#grain{seed})" opacity=".05"/>'
-            f'<rect width="{W}" height="{h}" fill="url(#vig{seed})"/>'
-            f'<rect x=".5" y=".5" width="{W - 1}" height="{h - 1}" rx="18" fill="none" stroke="{SAND}" stroke-opacity=".08"/></g>')
+            f'<rect width="{W}" height="{h}" fill="url(#vig{seed})"/></g>'
+            f'<rect x="{m + .5}" y="{m + .5}" width="{W - 2 * m - 1}" height="{h - 2 * m - 1}" rx="{rx}" '
+            f'fill="none" stroke="url(#ge)" stroke-width="1.2"/>'
+            f'<path d="M{m + rx},{m + 1}H{W - m - rx}" stroke="url(#gh)" stroke-width="1.4"/></g>')
 
 
 def brackets(x: float, y: float, w: float, h: float, s: float = 16, color: str = SAND,
