@@ -1,315 +1,18 @@
 #!/usr/bin/env python3
-"""Build the animated SVGs used by the profile README.
+"""Build the animated panels used by the profile README.
 
-Theme: three "cores" (software, AI, security), each a small solar system whose
-tools orbit a living core, in the obsidian-and-amber language of
-portfolio.lordscientist.work.
-
-GitHub serves README images through a proxy that blocks web fonts and scripts,
-so every glyph is converted to a vector path here and every animation is plain
-CSS or SMIL inside the SVG.
+Writes content-hashed SVGs to assets/ (a new name whenever a panel changes, so
+GitHub's image cache never serves a stale copy) and points README.md at them.
+The contribution telemetry panels are built separately, every few hours, by
+scripts/build_telemetry.py in .github/workflows/telemetry.yml.
 
 Usage:  python3 scripts/build_assets.py
 Needs:  fontTools  (pip install fonttools)
-
-Inputs (all in scripts/):
-  fonts/   Plus Jakarta Sans and JetBrains Mono, variable TTFs (SIL OFL 1.1)
-  icons/   brand marks from Simple Icons (CC0), plus nmap.svg from the portfolio
-  media/   portrait.jpg for the hero core
 """
 
 from __future__ import annotations
 
-import base64
-import math
-import random
-import re
-from dataclasses import dataclass
-from pathlib import Path
-
-from fontTools.pens.svgPathPen import SVGPathPen
-from fontTools.pens.transformPen import TransformPen
-from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
-
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-OUT = ROOT / "assets"
-
-# ── palette (from portfolio.lordscientist.work) ──────────────────────────
-OBSIDIAN = "#0B0A09"
-PANEL = "#15110E"
-EMBER = "#D97706"     # brand accent
-AMBER = "#FBBF24"     # bright accent
-FLARE = "#FFF3D6"     # hottest highlight
-CREAM = "#F5F4F0"
-SAND = "#D4C8BE"
-ASH = "#8E8277"
-ALERT = "#EF5A3C"
-
-W = 1200
-
-
-# ── fonts: text → vector paths ───────────────────────────────────────────
-def fmt(v: float) -> str:
-    s = f"{v:.1f}"
-    return s[:-2] if s.endswith(".0") else s
-
-
-class Face:
-    def __init__(self, path: Path, wght: int):
-        font = TTFont(str(path))
-        if "fvar" in font:
-            font = instantiateVariableFont(font, {"wght": wght})
-        self.font = font
-        self.glyphs = font.getGlyphSet()
-        self.cmap = font.getBestCmap()
-        self.upm = font["head"].unitsPerEm
-        self.hmtx = font["hmtx"]
-        self.kern = self._kerning()
-
-    def _kerning(self):
-        pair: dict[tuple[str, str], int] = {}
-        cls: list = []
-        if "GPOS" not in self.font:
-            return pair, cls
-        for lookup in self.font["GPOS"].table.LookupList.Lookup:
-            for st in lookup.SubTable:
-                t = lookup.LookupType
-                if t == 9:
-                    t, st = st.ExtensionLookupType, st.ExtSubTable
-                if t != 2:
-                    continue
-                if st.Format == 1:
-                    firsts = st.Coverage.glyphs
-                    for i, ps in enumerate(st.PairSet):
-                        for rec in ps.PairValueRecord:
-                            v = getattr(rec.Value1, "XAdvance", 0) if rec.Value1 else 0
-                            if v:
-                                pair.setdefault((firsts[i], rec.SecondGlyph), v)
-                elif st.Format == 2:
-                    cls.append((set(st.Coverage.glyphs), st.ClassDef1.classDefs,
-                                st.ClassDef2.classDefs, st.Class1Record))
-        return pair, cls
-
-    def kern_value(self, a: str, b: str) -> int:
-        pair, cls = self.kern
-        if (a, b) in pair:
-            return pair[(a, b)]
-        for cov, c1, c2, recs in cls:
-            if a in cov:
-                r = recs[c1.get(a, 0)].Class2Record[c2.get(b, 0)]
-                v = getattr(r.Value1, "XAdvance", 0) if r.Value1 else 0
-                if v:
-                    return v
-        return 0
-
-    def gname(self, ch: str) -> str:
-        return self.cmap.get(ord(ch)) or self.cmap[ord("?")]
-
-    def width(self, text: str, size: float, track: float = 0) -> float:
-        s, w, prev = size / self.upm, 0.0, None
-        for ch in text:
-            g = self.gname(ch)
-            if prev:
-                w += self.kern_value(prev, g) * s
-            w += self.hmtx[g][0] * s + track
-            prev = g
-        return w - track if text else 0.0
-
-    def glyphs_at(self, text: str, size: float, x: float, y: float,
-                  anchor: str = "start", track: float = 0):
-        s = size / self.upm
-        total = self.width(text, size, track)
-        x -= {"start": 0, "middle": total / 2, "end": total}[anchor]
-        out, prev = [], None
-        for ch in text:
-            g = self.gname(ch)
-            if prev:
-                x += self.kern_value(prev, g) * s
-            adv = self.hmtx[g][0] * s
-            if not ch.isspace():
-                pen = SVGPathPen(self.glyphs, ntos=fmt)
-                self.glyphs[g].draw(TransformPen(pen, (s, 0, 0, -s, x, y)))
-                d = pen.getCommands()
-                if d:
-                    out.append((ch, d, x, adv))
-            x += adv + track
-            prev = g
-        return out
-
-    def path(self, text, size, x, y, anchor="start", track=0) -> str:
-        return "".join(d for _, d, _, _ in self.glyphs_at(text, size, x, y, anchor, track))
-
-    def wrap(self, text: str, size: float, max_w: float, track: float = 0) -> list[str]:
-        lines, cur = [], ""
-        for word in text.split():
-            trial = f"{cur} {word}".strip()
-            if self.width(trial, size, track) <= max_w or not cur:
-                cur = trial
-            else:
-                lines.append(cur)
-                cur = word
-        return lines + ([cur] if cur else [])
-
-
-JAKARTA = HERE / "fonts" / "PlusJakartaSans-VF.ttf"
-JETBRAINS = HERE / "fonts" / "JetBrainsMono-VF.ttf"
-DISPLAY = Face(JAKARTA, 800)
-SANS_MED = Face(JAKARTA, 500)
-SANS = Face(JAKARTA, 400)
-MONO = Face(JETBRAINS, 500)
-MONO_B = Face(JETBRAINS, 800)
-
-
-def ring_text(face: Face, text: str, size: float, cx: float, cy: float, r: float,
-              track: float = 0) -> str:
-    """Set text around a circle, clockwise from 12 o'clock."""
-    parts, arc = [], 0.0
-    circ = 2 * math.pi * r
-    for ch in text:
-        adv = face.width(ch, size) + track
-        ang = (arc + adv / 2) / circ * 360
-        if not ch.isspace():
-            d = face.path(ch, size, -face.width(ch, size) / 2, 0)
-            parts.append(f'<path transform="rotate({ang:.2f} {cx} {cy}) translate({cx} {cy - r})" d="{d}"/>')
-        arc += adv
-    return "".join(parts)
-
-
-# ── icons ────────────────────────────────────────────────────────────────
-@dataclass
-class Tool:
-    name: str
-    slug: str | None = None     # file in scripts/icons
-    color: str = CREAM
-    mono: str | None = None     # monogram when there is no mark
-
-
-def icon_symbol(tool: Tool, sid: str) -> str:
-    if tool.slug:
-        raw = (HERE / "icons" / f"{tool.slug}.svg").read_text()
-        raw = re.sub(r"<title>.*?</title>", "", raw)
-        inner = raw[raw.index(">") + 1: raw.rindex("</svg>")]
-        return f'<symbol id="{sid}" viewBox="0 0 24 24">{inner}</symbol>'
-    text = tool.mono or tool.name[:2].upper()
-    size = {1: 14, 2: 12, 3: 9.6}.get(len(text), 8)
-    d = MONO_B.path(text, size, 12, 12 + size * 0.36, "middle")
-    return f'<symbol id="{sid}" viewBox="0 0 24 24"><path d="{d}"/></symbol>'
-
-
-# ── shared scenery ───────────────────────────────────────────────────────
-REDUCED = "@media (prefers-reduced-motion: reduce){*{animation:none!important}}"
-
-BASE_CSS = """
-.tw1{animation:tw 3.4s ease-in-out infinite}
-.tw2{animation:tw 5.2s ease-in-out infinite;opacity:.5}
-.tw3{opacity:.25}
-@keyframes tw{0%,100%{opacity:.15}50%{opacity:.85}}
-.spin{animation:spin var(--d,40s) linear infinite}
-.spin.rev{animation-direction:reverse}
-@keyframes spin{to{transform:rotate(360deg)}}
-.draw{stroke-dasharray:1;animation:draw var(--d,1.6s) cubic-bezier(.6,0,.2,1) var(--t,0s) both}
-@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-.fade{animation:fade var(--d,1s) ease var(--t,0s) both}
-@keyframes fade{from{opacity:0}}
-.rise{animation:rise var(--d,.9s) cubic-bezier(.2,.7,.2,1) var(--t,0s) both}
-@keyframes rise{from{opacity:0;transform:translateY(14px)}}
-.blink{animation:blink 1.6s steps(1) infinite}
-@keyframes blink{50%{opacity:.15}}
-"""
-
-
-def svg_open(w: int, h: int, title: str, desc: str, css: str) -> str:
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
-            f'role="img" aria-labelledby="t d"><title id="t">{title}</title><desc id="d">{desc}</desc>'
-            f"<style>{BASE_CSS}{css}{REDUCED}</style>")
-
-
-def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, stars: int = 90,
-          grid: bool = True) -> str:
-    rnd = random.Random(seed)
-    dots = []
-    for _ in range(stars):
-        x, y = rnd.uniform(6, W - 6), rnd.uniform(6, h - 6)
-        r = rnd.choice([.5, .6, .7, .8, 1.0, 1.3])
-        c = rnd.choice(["tw1", "tw2", "tw3", "tw3"])
-        dots.append(f'<circle class="{c}" cx="{x:.0f}" cy="{y:.0f}" r="{r}" '
-                    f'style="animation-delay:-{rnd.uniform(0, 5):.1f}s"/>')
-    g = ""
-    if glow:
-        gx, gy, gr = glow
-        g = (f'<radialGradient id="glow{seed}" cx="{gx}" cy="{gy}" r="{gr}" gradientUnits="userSpaceOnUse">'
-             f'<stop offset="0" stop-color="{EMBER}" stop-opacity=".22"/>'
-             f'<stop offset=".45" stop-color="{EMBER}" stop-opacity=".06"/>'
-             f'<stop offset="1" stop-color="{EMBER}" stop-opacity="0"/></radialGradient>')
-    grid_defs = grid_rect = ""
-    if grid:
-        grid_defs = (f'<pattern id="grid{seed}" width="40" height="40" patternUnits="userSpaceOnUse">'
-                     f'<path d="M40 0H0V40" fill="none" stroke="{SAND}" stroke-opacity=".05"/></pattern>'
-                     f'<radialGradient id="gm{seed}"><stop offset=".2" stop-color="#fff"/>'
-                     f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
-                     f'<mask id="gmask{seed}"><rect width="{W}" height="{h}" fill="url(#gm{seed})"/></mask>')
-        grid_rect = f'<rect width="{W}" height="{h}" fill="url(#grid{seed})" mask="url(#gmask{seed})"/>'
-    glow_rect = f'<rect width="{W}" height="{h}" fill="url(#glow{seed})"/>' if glow else ""
-    return f"""<defs>{g}{grid_defs}
-<clipPath id="frame{seed}"><rect width="{W}" height="{h}" rx="18"/></clipPath>
-<radialGradient id="vig{seed}" cx="50%" cy="50%" r="75%"><stop offset=".55" stop-color="#000" stop-opacity="0"/>
-<stop offset="1" stop-color="#000" stop-opacity=".7"/></radialGradient>
-<filter id="grain{seed}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
-<feColorMatrix type="saturate" values="0"/></filter></defs>
-<g clip-path="url(#frame{seed})"><rect width="{W}" height="{h}" fill="{OBSIDIAN}"/>{grid_rect}{glow_rect}
-<g fill="{SAND}">{''.join(dots)}</g>"""
-
-
-def space_close(h: int, seed: int) -> str:
-    return (f'<rect width="{W}" height="{h}" filter="url(#grain{seed})" opacity=".05"/>'
-            f'<rect width="{W}" height="{h}" fill="url(#vig{seed})"/>'
-            f'<rect x=".5" y=".5" width="{W - 1}" height="{h - 1}" rx="18" fill="none" stroke="{SAND}" stroke-opacity=".08"/></g>')
-
-
-def brackets(x: float, y: float, w: float, h: float, s: float = 16, color: str = SAND,
-             op: float = .35) -> str:
-    p = (f"M{x},{y + s}V{y}H{x + s} M{x + w - s},{y}H{x + w}V{y + s} "
-         f"M{x + w},{y + h - s}V{y + h}H{x + w - s} M{x + s},{y + h}H{x}V{y + h - s}")
-    return f'<path d="{p}" fill="none" stroke="{color}" stroke-opacity="{op}" stroke-width="1.2"/>'
-
-
-def label(text: str, x: float, y: float, size: float = 12, color: str = ASH, anchor="start",
-          track: float = 2.2) -> str:
-    return f'<path fill="{color}" d="{MONO.path(text, size, x, y, anchor, track)}"/>'
-
-
-def ticks(cx, cy, r, n, long_every=5, l1=5, l2=11, color=SAND, op=.4) -> str:
-    d = []
-    for i in range(n):
-        a = 2 * math.pi * i / n
-        ln = l2 if i % long_every == 0 else l1
-        d.append(f"M{cx + r * math.cos(a):.1f},{cy + r * math.sin(a):.1f}"
-                 f"L{cx + (r - ln) * math.cos(a):.1f},{cy + (r - ln) * math.sin(a):.1f}")
-    return f'<path d="{"".join(d)}" stroke="{color}" stroke-opacity="{op}"/>'
-
-
-def arc_path(cx, cy, r, a0, a1) -> str:
-    a0r, a1r = math.radians(a0), math.radians(a1)
-    large = 1 if (a1 - a0) % 360 > 180 else 0
-    return (f"M{cx + r * math.cos(a0r):.1f},{cy + r * math.sin(a0r):.1f}"
-            f"A{r},{r} 0 {large} 1 {cx + r * math.cos(a1r):.1f},{cy + r * math.sin(a1r):.1f}")
-
-
-def orbit_path(cx, cy, rx, ry, tilt, cw=True) -> str:
-    a = math.radians(tilt)
-    p0 = (cx + rx * math.cos(a), cy + rx * math.sin(a))
-    p1 = (cx - rx * math.cos(a), cy - rx * math.sin(a))
-    sw = 1 if cw else 0
-    return (f"M{p0[0]:.1f},{p0[1]:.1f}A{rx},{ry:.1f} {tilt} 1 {sw} {p1[0]:.1f},{p1[1]:.1f}"
-            f"A{rx},{ry:.1f} {tilt} 1 {sw} {p0[0]:.1f},{p0[1]:.1f}")
-
-
-def spinner(cx, cy, dur, body, rev=False, extra_cls="") -> str:
-    return (f'<g class="spin{" rev" if rev else ""} {extra_cls}" '
-            f'style="--d:{dur}s;transform-origin:{cx}px {cy}px">{body}</g>')
-
+from hud import *  # noqa: F401,F403  palette, fonts and drawing helpers
 
 # ── 1. hero: the central core ────────────────────────────────────────────
 def build_hero() -> str:
@@ -321,15 +24,15 @@ def build_hero() -> str:
     boot = []
     for i, f in enumerate(frames):
         last = i == len(frames) - 1
-        anim = (f"keep .1s steps(1) {i * .14:.2f}s both" if last
-                else f"frame .14s steps(1) {i * .14:.2f}s both")
+        anim = (f"keep .1s linear {i * .14:.2f}s both" if last
+                else f"frame .14s linear {i * .14:.2f}s forwards")
         boot.append(f'<path style="opacity:0;animation:{anim}" fill="{CREAM}" '
                     f'd="{DISPLAY.path(f, 64, W / 2 - 4, 318, "end", -1)}"/>')
     css = f"""
 .boot{{animation:bootout .5s ease 1.55s both}}
 @keyframes bootout{{to{{opacity:0;visibility:hidden}}}}
-@keyframes frame{{0%{{opacity:1}}100%{{opacity:0}}}}
-@keyframes keep{{to{{opacity:1}}}}
+@keyframes frame{{0%,99%{{opacity:1}}100%{{opacity:0}}}}
+@keyframes keep{{0%,100%{{opacity:1}}}}
 .loadbar{{transform-box:fill-box;transform-origin:left;animation:load 1s cubic-bezier(.6,0,.3,1) both}}
 @keyframes load{{from{{transform:scaleX(0)}}}}
 .scan{{animation:scan 1.4s cubic-bezier(.6,0,.4,1) 1.5s both}}
@@ -789,20 +492,216 @@ def build_divider() -> str:
             f'<circle cx="-10" cy="14" r="3" fill="{AMBER}"/></g></svg>')
 
 
+# ── 6. profile: the vibe and the curiosity matrix ───────────────────────
+PROFILE_HEAD = ["A LITTLE BIT SCIENCE,", "A LITTLE BIT ART."]
+PROFILE_PARAS = [
+    "I like things that are a little bit science, a little bit art. Some days that’s a dashboard, some days "
+    "it’s a voice assistant on Kali Linux, some days it’s a sketch, a history rabbit hole, or a novel I "
+    "can’t put down.",
+    "I read history to see how people were wrong at scale, philosophy to learn how to doubt well, and "
+    "novels to practise being someone else for a while. Code is where all three get to argue.",
+]
+INTERESTS = [
+    ("drawing", "Drawing", "where imagination meets machines"),
+    ("writing", "Novel writing", "where philosophy gets a face, a voice and something to lose"),
+    ("novel", "Novels, read and written", "because a story is an argument that learned to feel"),
+    ("philosophy", "History & philosophy", "for the questions that outlive every framework"),
+    ("ghana", "Tech for Ghana", "building tools that solve real problems at home"),
+    ("community", "Community", "from Kumasi tech meetups to hackathons and late-night debugging"),
+]
+
+
+def build_profile() -> str:
+    H = 690
+    x0, colw = 60, 500
+    # The headline already says the first sentence, so the panel starts after it.
+    paras = [PROFILE_PARAS[0].split(". ", 1)[1], PROFILE_PARAS[1]]
+    out, y = [], 150
+    for i, ln in enumerate(PROFILE_HEAD):
+        out.append(f'<path class="rise" style="--t:{.25 + i * .1:.2f}s" fill="{CREAM}" '
+                   f'd="{DISPLAY.path(ln, 40, x0, y, track=-1.2)}"/>')
+        y += 46
+    y += 26
+    k = 0
+    for para in paras:
+        for ln in SANS.wrap(para, 17, colw):
+            out.append(f'<path class="rise" style="--t:{.5 + k * .04:.2f}s" fill="{ASH}" d="{SANS.path(ln, 17, x0, y)}"/>')
+            y += 27
+            k += 1
+        y += 16
+    readouts = [("BASE", "KUMASI, GHANA"), ("STUDY", "COMPUTER SCIENCE, KNUST"),
+                ("MODE", "BUILDER / THINKER / FUTURE ENGINEER")]
+    for i, (k_, v) in enumerate(readouts):
+        yy = H - 132 + i * 30
+        out.append(f'<g class="fade" style="--t:{1 + i * .1:.1f}s">{label(k_, x0, yy, 11, ASH)}{label(v, x0 + 80, yy, 11, SAND)}</g>')
+    out.append(f'<path class="fade" style="--t:.9s" d="M{x0},{H - 160}H{x0 + colw}" stroke="{SAND}" stroke-opacity=".12"/>')
+    # curiosity matrix
+    mx, my, mw, mh, gap = 640, 150, 240, 150, 20
+    out.append(f'<g class="fade" style="--t:.3s">{label("CURIOSITY MATRIX", mx, 128, 11, EMBER, track=3)}'
+               f'{label(f"{len(INTERESTS):02d} SIGNALS", mx + 2 * mw + gap, 128, 11, ASH, "end")}</g>')
+    period = 2.2 * len(INTERESTS)
+    for i, (key, title, desc) in enumerate(INTERESTS):
+        cx_, cy_ = mx + (i % 2) * (mw + gap), my + (i // 2) * (mh + gap)
+        desc_lines = SANS.wrap(desc, 14, mw - 40)
+        body = (f'<rect x="{cx_}" y="{cy_}" width="{mw}" height="{mh}" rx="12" fill="{PANEL}" fill-opacity=".7" '
+                f'stroke="{SAND}" stroke-opacity=".12"/>'
+                f'<rect class="scan" style="animation-delay:{i * 2.2 + 1.5:.1f}s" x="{cx_}" y="{cy_}" width="{mw}" '
+                f'height="{mh}" rx="12" fill="none" stroke="{AMBER}" stroke-width="1.4"/>'
+                + line_icon(key, cx_ + 20, cy_ + 20, 24)
+                + f'<path fill="{CREAM}" d="{BOLD.path(title, 16, cx_ + 20, cy_ + 76)}"/>'
+                + "".join(f'<path fill="{ASH}" d="{SANS.path(ln, 13.5, cx_ + 20, cy_ + 99 + j * 19)}"/>'
+                          for j, ln in enumerate(desc_lines)))
+        out.append(f'<g class="rise" style="--t:{.4 + i * .08:.2f}s">{body}</g>')
+    css = f"""
+.scan{{opacity:0;animation:scanmod {period:.1f}s ease-in-out infinite both}}
+@keyframes scanmod{{0%{{opacity:0}}5%{{opacity:.9}}14%{{opacity:.9}}20%,100%{{opacity:0}}}}
+"""
+    return (svg_open(W, H, "Profile: a little bit science, a little bit art",
+                     " ".join(PROFILE_PARAS) + " Curiosities: " + "; ".join(f"{t}, {d}" for _, t, d in INTERESTS) + ".",
+                     css)
+            + space(H, 21, (900, 380, 520), 70)
+            + chrome(H, "PROFILE", "SUBJECT  ROLAND QUARSHIE")
+            + "".join(out)
+            + space_close(H, 21) + "</svg>")
+
+
+# ── 7. open queries ─────────────────────────────────────────────────────
+QUESTIONS = [
+    "When a machine learns to lie convincingly, did we teach it deception, or did it simply find it?",
+    "If a language is how people think, what changes when software finally speaks it back to them?",
+    "What do we owe the minds we build, and what do they owe the ones who built them?",
+]
+
+
+def build_queries() -> str:
+    H = 460
+    size, lh = 24, 34
+    rows, clips, y, t = [], [], 150, .5
+    cursor_at = (0.0, 0.0, 0.0)
+    for i, q in enumerate(QUESTIONS):
+        lines = SANS_MED.wrap(q, size, 900)
+        rows.append(f'<g class="fade" style="--t:{t - .2:.2f}s">{label(f"Q.{i + 1:02d}", 60, y, 12, EMBER)}</g>')
+        for j, ln in enumerate(lines):
+            yy = y + j * lh
+            wln = SANS_MED.width(ln, size, -.2)
+            dur = max(.4, len(ln) * .018)
+            cid = f"ty{i}{j}"
+            clips.append(f'<clipPath id="{cid}"><rect x="150" y="{yy - 28}" width="0" height="40">'
+                         f'<animate attributeName="width" from="0" to="{wln + 6:.0f}" dur="{dur:.2f}s" '
+                         f'begin="{t:.2f}s" fill="freeze"/></rect></clipPath>')
+            rows.append(f'<path clip-path="url(#{cid})" fill="{CREAM}" d="{SANS_MED.path(ln, size, 150, yy, track=-.2)}"/>')
+            cursor_at = (150 + wln + 8, yy, t + dur)
+            t += dur
+        y += lh * len(lines) + 46
+        if i < len(QUESTIONS) - 1:
+            rows.append(f'<path class="fade" style="--t:.4s" d="M60,{y - 40}H{W - 60}" stroke="{SAND}" '
+                        f'stroke-opacity=".1" stroke-dasharray="3 6"/>')
+        t += .35
+    cx_, cy_, ct = cursor_at
+    cursor = (f'<rect class="blink" x="{cx_:.0f}" y="{cy_ - 22:.0f}" width="12" height="26" fill="{AMBER}" '
+              f'opacity="0"><set attributeName="opacity" to="1" begin="{ct:.2f}s"/></rect>')
+    return (svg_open(W, H, "Open queries: questions I'm sitting with", " ".join(QUESTIONS), "")
+            + space(H, 22, (W / 2, H / 2, 600), 50, grid=False)
+            + f"<defs>{''.join(clips)}</defs>"
+            + chrome(H, "OPEN QUERIES", "STATUS  UNRESOLVED", ALERT)
+            + "".join(rows) + cursor
+            + space_close(H, 22) + "</svg>")
+
+
+# ── 8. link buttons ─────────────────────────────────────────────────────
+def build_button(text: str) -> str:
+    bw, bh = 340, 64
+    tw = MONO.width(text, 13, 2.6)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{bw}" height="{bh}" viewBox="0 0 {bw} {bh}" role="img" '
+            f'aria-label="{html.escape(text)}"><style>.sh{{animation:sh 4s ease-in-out 1s infinite both}}'
+            f'@keyframes sh{{0%{{transform:translateX(-120px)}}40%,100%{{transform:translateX({bw + 120}px)}}}}{REDUCED}</style>'
+            f'<defs><clipPath id="pill"><rect x="1" y="1" width="{bw - 2}" height="{bh - 2}" rx="{bh / 2 - 1}"/></clipPath>'
+            f'<linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="{AMBER}" stop-opacity="0"/>'
+            f'<stop offset=".5" stop-color="{AMBER}" stop-opacity=".22"/><stop offset="1" stop-color="{AMBER}" stop-opacity="0"/>'
+            f'</linearGradient></defs>'
+            f'<g clip-path="url(#pill)"><rect width="{bw}" height="{bh}" fill="{PANEL}"/>'
+            f'<rect class="sh" x="-100" y="0" width="100" height="{bh}" fill="url(#g)" transform="skewX(-20)"/></g>'
+            f'<rect x="1" y="1" width="{bw - 2}" height="{bh - 2}" rx="{bh / 2 - 1}" fill="none" stroke="{EMBER}" stroke-opacity=".6"/>'
+            f'<path fill="{CREAM}" d="{MONO.path(text, 13, (bw - tw) / 2, bh / 2 + 5, track=2.6)}"/></svg>')
+
+
+# ── README ───────────────────────────────────────────────────────────────
+REPO_RAW = "https://raw.githubusercontent.com/LordScientist/LordScientist/output"
+
+
+def build_readme(a: dict[str, str]) -> str:
+    def img(key, alt):
+        return f'<img src="assets/{a[key]}" width="100%" alt="{alt}">'
+
+    def tools(core):
+        return "\n".join(f"- **{r.title.capitalize()}**: " + ", ".join(t.name for t in r.tools) for r in core.rings)
+
+    plain = "\n\n".join([
+        "**Profile**\n\n" + "\n\n".join(PROFILE_PARAS).replace("’", "'"),
+        "**Curiosities**\n\n" + "\n".join(f"- **{t}**, {d}" for _, t, d in INTERESTS),
+        "**Core 01, Software**\n\n" + tools(SOFTWARE)
+        + "\n- **Practices**: data structures & algorithms, OOP, unit testing, technical writing, research",
+        "**Core 02, Artificial intelligence**\n\n" + tools(AI),
+        "**Core 03, Cybersecurity**\n\n" + tools(SECURITY),
+        "**Open queries**\n\n" + "\n".join(f"- {q}" for q in QUESTIONS),
+        "**Transmission log**\n\n" + "\n\n".join(f"> *{q}*" for q in QUOTES).replace("’", "'"),
+    ])
+    return f"""<div align="center">
+
+{img("hero", "LordScientist. I engineer resilient software. Roland Quarshie, computer science at KNUST in Kumasi, Ghana, building across software, AI and security.")}
+{img("divider", "")}
+{img("profile", "Profile: a little bit science, a little bit art. Curiosity matrix: drawing, novel writing, novels, history and philosophy, tech for Ghana, community.")}
+{img("core-software", "Core 01, Software: TypeScript, Python, React, Next.js, Docker, Git and 35 more tools in orbit around an amber sun.")}
+{img("core-ai", "Core 02, Artificial intelligence: PyTorch, Hugging Face, LangChain, Claude and 26 more tools in orbit around a neural core.")}
+{img("core-security", "Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit around a radar core.")}
+{img("queries", "Open queries: three questions I am sitting with.")}
+{img("quotes", "Transmission log: seven aphorisms that arrive one at a time.")}
+<img src="{REPO_RAW}/telemetry-reactor.svg" width="100%" alt="Contribution telemetry: a year of weekly activity as a radial spectrum, with streaks and peak day.">
+<img src="{REPO_RAW}/telemetry-skyline.svg" width="100%" alt="Commit skyline: the last year of contributions as an isometric city.">
+{img("footer", "To infinity and beyond. End of transmission.")}
+
+<a href="https://portfolio.lordscientist.work"><img src="assets/{a['button-portfolio']}" width="240" alt="View portfolio"></a>&nbsp;&nbsp;<a href="https://www.linkedin.com/in/roland-quarshie"><img src="assets/{a['button-linkedin']}" width="240" alt="LinkedIn"></a>
+
+</div>
+
+<details>
+<summary><sub>Plain-text version</sub></summary>
+<br>
+
+{plain}
+
+</details>
+
+<!--
+  Generated by scripts/build_assets.py: edit that file, then run  python3 scripts/build_assets.py
+  The telemetry panels are rebuilt every six hours by .github/workflows/telemetry.yml.
+-->
+"""
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
-    files = {
-        "hero.svg": build_hero(),
-        "core-software.svg": build_core(SOFTWARE),
-        "core-ai.svg": build_core(AI),
-        "core-security.svg": build_core(SECURITY),
-        "quotes.svg": build_quotes(),
-        "footer.svg": build_footer(),
-        "divider.svg": build_divider(),
+    panels = {
+        "hero": build_hero(),
+        "divider": build_divider(),
+        "profile": build_profile(),
+        "core-software": build_core(SOFTWARE),
+        "core-ai": build_core(AI),
+        "core-security": build_core(SECURITY),
+        "queries": build_queries(),
+        "quotes": build_quotes(),
+        "footer": build_footer(),
+        "button-portfolio": build_button("VIEW PORTFOLIO ↗"),
+        "button-linkedin": build_button("LINKEDIN ↗"),
     }
-    for name, svg in files.items():
-        (OUT / name).write_text(svg, encoding="utf-8")
-        print(f"{name:20} {len(svg) / 1024:7.1f} KB")
+    names = {}
+    for key, svg in panels.items():
+        names[key] = write_hashed(OUT, key, svg)
+        print(f"{names[key]:32} {len(svg) / 1024:7.1f} KB")
+    for legacy in ("hero", "divider", "core-software", "core-ai", "core-security", "quotes", "footer"):
+        (OUT / f"{legacy}.svg").unlink(missing_ok=True)
+    (ROOT / "README.md").write_text(build_readme(names), encoding="utf-8")
+    print("README.md updated")
 
 
 if __name__ == "__main__":
