@@ -18,6 +18,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import sys
 import urllib.request
 
 from hud import *  # noqa: F401,F403  palette, fonts and drawing helpers
@@ -115,8 +116,10 @@ def nice_date(iso: str) -> str:
 
 # ── reactor ──────────────────────────────────────────────────────────────
 def build_reactor(s: Stats) -> str:
-    H = 620
-    cx, cy = 330, 344
+    """Desktop: dial left, readouts right. Phone: the dial scaled on top, readouts and scope stacked below."""
+    ph = phone()
+    cx, cy = 330, 344                      # the dial is drawn in desktop units
+    mk = 14 if ph else 12.5                # month label size inside the dial
     r0, span = 98, 118
     n = len(s.weeks)
     step = 360 / n
@@ -139,7 +142,7 @@ def build_reactor(s: Stats) -> str:
             lab = dt.date.fromisoformat(wk[0][0]).strftime("%b").upper()
             rr = r0 + span + 26
             lx, ly = cx + rr * math.cos(ar), cy + rr * math.sin(ar)
-            months.append(f'<path fill="{SAND}" d="{MONO.path(lab, 12.5, lx, ly + 4.5, "middle", 1)}"/>')
+            months.append(f'<path fill="{SAND}" d="{MONO.path(lab, mk, lx, ly + 4.5, "middle", 1)}"/>')
         elif i == 0:
             seen.add(m)
     # current week marker
@@ -151,8 +154,19 @@ def build_reactor(s: Stats) -> str:
     sweep = spinner(cx, cy, 9, f'<path d="M{pt(r0, 0)}L{pt(r0 + span + 10, 0)}A{r0 + span + 10},{r0 + span + 10} 0 0 0 '
                                f'{pt(r0 + span + 10, -28)}L{pt(r0, -28)}A{r0},{r0} 0 0 1 {pt(r0, 0)}Z" fill="url(#sw)"/>')
 
-    # readouts on the right
-    x0 = 680
+    if ph:
+        x0, colw, cw = pad(), (W - 2 * pad()) / 2, W - 2 * pad()
+        ds = .84
+        dial_cx, dial_cy = W / 2, 100 + 254 * ds
+        title_y = dial_cy + 254 * ds + 58
+        cell_y0, row_h = title_y + 46, 104
+        gx, gy, gw, gh = x0, cell_y0 + 2 * row_h + 34, cw, 80
+        H = int(gy + gh + 46)
+    else:
+        x0, colw = 680, 240
+        H = 620
+        title_y, cell_y0, row_h = 128, 168, 116
+        gx, gy, gw, gh = x0, 470, 460, 80
     cells = [
         (s.current, "DAYS", "CURRENT STREAK"),
         (s.longest, "DAYS", "LONGEST STREAK"),
@@ -161,14 +175,15 @@ def build_reactor(s: Stats) -> str:
     ]
     ro = []
     for i, (val, unit, name) in enumerate(cells):
-        x = x0 + (i % 2) * 240
-        y = 168 + (i // 2) * 116
+        x = x0 + (i % 2) * colw
+        y = cell_y0 + (i // 2) * row_h
         vw = DISPLAY.width(f"{val:,}", 44, -1)
+        if ph and name.startswith("PEAK"):
+            name = "PEAK DAY"
         ro.append(f'<g class="rise" style="--t:{1.2 + i * .1:.1f}s">{label(name, x, y, 11, ASH)}'
                   f'{counter(val, 44, x, y + 52, "start", 1.3 + i * .1)}'
                   f'{label(unit, x + vw + 10, y + 52, 11, SAND)}</g>')
     # last 30 days oscilloscope
-    gx, gy, gw, gh = x0, 470, 460, 80
     vmax = max(s.last30) or 1
     pts = [(gx + i * gw / (len(s.last30) - 1), gy + gh - math.sqrt(v / vmax) * gh) for i, v in enumerate(s.last30)]
     line = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
@@ -184,16 +199,7 @@ def build_reactor(s: Stats) -> str:
              f'<animateMotion path="{line}" dur="6s" begin="3.2s" repeatCount="indefinite"/></g>')
 
     css = COUNTER_CSS
-    return (svg_open(W, H, "Contribution telemetry",
-                     f"{s.total:,} contributions in the last year. Current streak {s.current} days, longest "
-                     f"{s.longest} days, {s.active} active days, peak {s.peak_count} on {s.peak_date}.", css)
-            + space(H, 31, (cx, cy, 420), 80)
-            + f"""<defs><linearGradient id="sw" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{ARC}" stop-opacity=".26"/>
-<stop offset="1" stop-color="{ARC}" stop-opacity="0"/></linearGradient>
-<linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{ARC}" stop-opacity=".26"/>
-<stop offset="1" stop-color="{ARC}" stop-opacity="0"/></linearGradient></defs>"""
-            + chrome(H, "TELEMETRY", "SYNCED  " + dt.datetime.now(dt.timezone.utc).strftime("%d %b %H:%M UTC").upper())
-            + f'<g class="fade" style="--t:.3s">{spinner(cx, cy, 80, ticks(cx, cy, r0 - 8, 106, 8, 3, 7, SAND, .35))}</g>'
+    dial = (f'<g class="fade" style="--t:.3s">{spinner(cx, cy, 80, ticks(cx, cy, r0 - 8, 106, 8, 3, 7, SAND, .35))}</g>'
             + f'<g class="fade" style="--t:2s">{sweep}</g>'
             + f'<circle class="fade" style="--t:1.2s" cx="{cx}" cy="{cy}" r="{r0 + span + 12}" fill="none" stroke="{SAND}" '
               f'stroke-opacity=".14" stroke-dasharray="1 5"/>'
@@ -202,22 +208,48 @@ def build_reactor(s: Stats) -> str:
             + counter(s.total, 40, cx, cy + 12, "middle", .5)
             + label("CONTRIBUTIONS", cx, cy + 38, 9, SAND, "middle", 2)
             + label("LAST 12 MONTHS", cx, cy - 30, 9, ARC, "middle", 2)
-            + f'<circle class="blink" cx="{now_x:.1f}" cy="{now_y:.1f}" r="3.5" fill="{FLARE}"/>'
-            + f'<path class="rise" style="--t:.9s" fill="{CREAM}" d="{DISPLAY.path("SIGNAL STRENGTH.", 34, x0, 128, track=-1)}"/>'
+            + f'<circle class="blink" cx="{now_x:.1f}" cy="{now_y:.1f}" r="3.5" fill="{FLARE}"/>')
+    if ph:
+        dial = f'<g transform="translate({dial_cx - cx * ds:.1f} {dial_cy - cy * ds:.1f}) scale({ds})">{dial}</g>'
+    glow_at = (dial_cx, dial_cy, 360) if ph else (cx, cy, 420)
+    return (svg_open(W, H, "Contribution telemetry",
+                     f"{s.total:,} contributions in the last year. Current streak {s.current} days, longest "
+                     f"{s.longest} days, {s.active} active days, peak {s.peak_count} on {s.peak_date}.", css)
+            + space(H, 31, glow_at, 80)
+            + f"""<defs><linearGradient id="sw" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{ARC}" stop-opacity=".26"/>
+<stop offset="1" stop-color="{ARC}" stop-opacity="0"/></linearGradient>
+<linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{ARC}" stop-opacity=".26"/>
+<stop offset="1" stop-color="{ARC}" stop-opacity="0"/></linearGradient></defs>"""
+            + chrome(H, "TELEMETRY", "SYNCED  " + dt.datetime.now(dt.timezone.utc).strftime("%d %b %H:%M UTC").upper())
+
+            + dial
+            + f'<path class="rise" style="--t:.9s" fill="{CREAM}" d="{DISPLAY.path("SIGNAL STRENGTH.", 32 if ph else 34, x0, title_y, track=-1)}"/>'
             + "".join(ro) + scope
             + space_close(H, 31) + "</svg>")
 
 
 # ── skyline ──────────────────────────────────────────────────────────────
 def build_skyline(s: Stats) -> str:
-    H = 600
+    """The city is drawn in desktop units; on a phone it is scaled to the panel and the text stacks around it."""
+    ph = phone()
     u = (12.2, 3.9)     # one week: right and a little down
     v = (-10.0, 6.0)    # one weekday: left and down, into the foreground
     tower_max = 170
     n = len(s.weeks)
     foot_w = n * u[0] - 7 * v[0]
-    ox = (W - foot_w) / 2 + 7 * -v[0] + 20
+    ox = (1200 - foot_w) / 2 + 7 * -v[0] + 20
     oy = 236
+    if ph:
+        cs = (W - 24) / (foot_w + 70)                        # city scale
+        km = 1 / cs ** .8                                    # keep city labels legible after scaling
+        x0, cw = pad(), W - 2 * pad()
+        sub = SANS.wrap("One tower per day. The taller it stands, the more I shipped.", 18, cw)
+        city_top = 164 + 26 * len(sub) + 26
+        city_x0 = ox + 7 * v[0] - 30                          # left edge of the city in desktop units
+    else:
+        cs, km, x0, cw = 1, 1, 60, W - 120
+        sub = ["One tower per day. The taller it stands, the more I shipped."]
+        H = 600
 
     def P(w, d, h=0.0):
         return (ox + w * u[0] + d * v[0], oy + w * u[1] + d * v[1] - h)
@@ -232,6 +264,7 @@ def build_skyline(s: Stats) -> str:
     cells.sort(key=lambda t: (t[0] * u[1] + t[1] * v[1], t[0]))
     tiles, towers = [], []
     peak_top = None
+    sky = oy                                                   # highest point the city reaches, in desktop units
     for w, d, date, c in cells:
         A, B, C, D = P(w, d), P(w + 1, d), P(w + 1, d + 1), P(w, d + 1)
         if not c:
@@ -251,6 +284,7 @@ def build_skyline(s: Stats) -> str:
                      f'from="{poly(flat)}" to="{poly(tall)}" dur=".9s" begin="{begin:.2f}s" fill="freeze" '
                      f'calcMode="spline" keyTimes="0;1" keySplines=".2 .7 .2 1"/></polygon>')
         towers.append("".join(g))
+        sky = min(sky, At[1], Bt[1], Ct[1], Dt[1])
         if date == s.peak_date:
             peak_top = ((At[0] + Ct[0]) / 2, (At[1] + Ct[1]) / 2)
 
@@ -264,7 +298,7 @@ def build_skyline(s: Stats) -> str:
         if w == 0:
             continue
         x, y = P(w, 7.6)
-        months.append(f'<path fill="{ASH}" d="{MONO.path(dt.date.fromisoformat(week[0][0]).strftime("%b").upper(), 12.5, x, y + 15, "middle", 1)}"/>')
+        months.append(f'<path fill="{ASH}" d="{MONO.path(dt.date.fromisoformat(week[0][0]).strftime("%b").upper(), 12.5 * km, x, y + 15 * km, "middle", 1)}"/>')
     s0, s1 = P(0, 0), P(0, 7)
     e0 = P(n, 0)
     scan = (f'<g class="fade" style="--t:3s"><g><animateTransform attributeName="transform" type="translate" '
@@ -272,34 +306,49 @@ def build_skyline(s: Stats) -> str:
             f'<path d="M{s0[0]:.1f},{s0[1]:.1f}L{s1[0]:.1f},{s1[1]:.1f}" stroke="{ARC}" stroke-width="2" stroke-linecap="round"/>'
             f'<path d="M{s0[0]:.1f},{s0[1]:.1f}L{s1[0]:.1f},{s1[1]:.1f}L{s1[0]:.1f},{s1[1] - 60:.1f}L{s0[0]:.1f},{s0[1] - 60:.1f}Z" fill="url(#plane)"/>'
             f'</g></g>')
+    ground = P(n, 7.6)[1] + 20 * km                              # bottom of the month labels
+    if peak_top:
+        sky = min(sky, peak_top[1] - 78 - 14 * km)
+    if ph:
+        cy0 = sky - 10                                         # crop the city to what it actually draws
+        H = int(city_top + (ground - cy0) * cs + 128)
+        tx = 12 - city_x0 * cs
+    else:
+        tx = 0
     beacon = ""
     if peak_top:
         bx, by = peak_top
+        pk = f"PEAK  {s.peak_count}"
+        right = tx + (bx + 10 + label_width(pk, 11 * km) + 6) * cs > W - x0
+        lxp, anc = (bx - 10, "end") if right else (bx + 10, "start")
         beacon = (f'<g class="fade" style="--t:2.6s"><path d="M{bx:.1f},{by:.1f}V{by - 90:.1f}" stroke="url(#beam)" stroke-width="2"/>'
                   f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="5" fill="{FLARE}"><animate attributeName="r" values="4;8;4" dur="2s" repeatCount="indefinite"/></circle>'
-                  f'{label(f"PEAK  {s.peak_count}", bx + 10, by - 78, 11, AMBER)}{label(nice_date(s.peak_date), bx + 10, by - 62, 10, ASH)}</g>')
+                  f'{label(pk, lxp, by - 78, 11 * km, AMBER, anc)}{label(nice_date(s.peak_date), lxp, by - 78 + 16 * km, 10 * km, ASH, anc)}</g>')
     first, last = nice_date(s.days[0][0]), nice_date(s.last_date)
-    lx = W - 60 - 44 - 5 * 18
+    lx = W - x0 - label_width("MORE", 10) - 14 - 5 * 18
     legend = "".join(f'<rect x="{lx + k * 18}" y="{H - 74}" width="12" height="12" rx="2" fill="{heat(f) if f else SAND}" '
                      f'fill-opacity="{1 if f else .2}"/>' for k, f in enumerate([0, .25, .5, .75, 1]))
     return (svg_open(W, H, "Commit skyline",
                      f"The last year of GitHub contributions as an isometric city, {s.total:,} in total, "
                      f"from {first} to {last}. Each tower is one day.", "")
-            + space(H, 32, (W / 2, 380, 560), 70)
+            + space(H, 32, (W / 2, H * .6, 560 * cs), 70)
             + f"""<defs><linearGradient id="plane" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{ARC}" stop-opacity=".24"/>
 <stop offset="1" stop-color="{ARC}" stop-opacity="0"/></linearGradient>
 <linearGradient id="beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{FLARE}"/><stop offset="1" stop-color="{AMBER}" stop-opacity="0"/></linearGradient></defs>"""
-            + chrome(H, "TELEMETRY", f"{s.total:,} CONTRIBUTIONS  /  12 MONTHS")
-            + f'<path class="rise" style="--t:.2s" fill="{CREAM}" d="{DISPLAY.path("COMMIT SKYLINE.", 34, 60, 132, track=-1)}"/>'
-            + f'<path class="rise" style="--t:.3s" fill="{ASH}" d="{SANS.path("One tower per day. The taller it stands, the more I shipped.", 18, 60, 164)}"/>'
+            + chrome(H, "TELEMETRY", f"{s.total:,} CONTRIBUTIONS" if ph else f"{s.total:,} CONTRIBUTIONS  /  12 MONTHS")
+            + f'<path class="rise" style="--t:.2s" fill="{CREAM}" d="{DISPLAY.path("COMMIT SKYLINE.", 32 if ph else 34, x0, 132, track=-1)}"/>'
+            + "".join(f'<path class="rise" style="--t:.3s" fill="{ASH}" d="{SANS.path(ln, 18, x0, 164 + i * 26)}"/>'
+                      for i, ln in enumerate(sub))
+            + (f'<g transform="translate({tx:.1f} {city_top - cy0 * cs:.1f}) scale({cs:.4f})">' if ph else "<g>")
             + f'<g class="fade" style="--t:.3s" fill="{SAND}" fill-opacity=".07" stroke="{SAND}" stroke-opacity=".10" stroke-width=".6">{"".join(tiles)}</g>'
             + scan
             + "".join(towers)
             + beacon
-            + f'<g class="fade" style="--t:1.5s">{"".join(months)}</g>'
-            + f'<g class="fade" style="--t:1.8s">{label(f"{first}  →  {last}", 60, H - 64, 11, ASH)}'
-              f'{label("LESS", lx - 10, H - 64, 10, ASH, "end")}{legend}'
-              f'{label("MORE", W - 60, H - 64, 10, ASH, "end")}</g>'
+            + f'<g class="fade" style="--t:1.5s">{"".join(months)}</g></g>'
+            + (f'<g class="fade" style="--t:1.8s">{label(f"{first}  →  {last}", x0, H - 98, 11, ASH)}'
+               if ph else f'<g class="fade" style="--t:1.8s">{label(f"{first}  →  {last}", 60, H - 64, 11, ASH)}')
+            + f'{label("LESS", lx - 10, H - 64, 10, ASH, "end")}{legend}'
+              f'{label("MORE", W - x0, H - 64, 10, ASH, "end")}</g>'
             + space_close(H, 32) + "</svg>")
 
 
@@ -319,7 +368,11 @@ def main() -> None:
     s = Stats(body)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    for name, svg in {"telemetry-reactor.svg": build_reactor(s), "telemetry-skyline.svg": build_skyline(s)}.items():
+    panels = {"telemetry-reactor.svg": build_reactor(s), "telemetry-skyline.svg": build_skyline(s)}
+    set_width(PHONE_W, sys.modules[__name__])
+    panels.update({"telemetry-reactor-phone.svg": build_reactor(s), "telemetry-skyline-phone.svg": build_skyline(s)})
+    set_width(1200, sys.modules[__name__])
+    for name, svg in panels.items():
         (out / name).write_text(svg, encoding="utf-8")
         print(f"{name:24} {len(svg) / 1024:7.1f} KB")
 
