@@ -12,13 +12,41 @@ Needs:  fontTools  (pip install fonttools)
 
 from __future__ import annotations
 
+import sys
+
 from hud import *  # noqa: F401,F403  palette, fonts and drawing helpers
 
 # ── 1. hero: the central core ────────────────────────────────────────────
 def build_hero() -> str:
-    H = 600
-    cx, cy = 330, 300
+    """Desktop: portrait core on the left, headline on the right. Phone: the core on top, text stacked below."""
+    ph = phone()
+    cx, cy = 330, 300                       # the portrait assembly is drawn in desktop units
+    s_ = .7 if ph else 1                    # and scaled down on phones
+    ax, ay = (W / 2, 44 + 262 * s_) if ph else (cx, cy)
     portrait = base64.b64encode((HERE / "media" / "portrait.jpg").read_bytes()).decode()
+
+    if ph:
+        x0, cw = pad(), W - 2 * pad()
+        tag_y = ay + 250 * s_ + 52
+        hsize = min(56, cw / max(DISPLAY.width(t, 1, -2.2 / 64) for t in ["I ENGINEER", "RESILIENT", "SOFTWARE."]))
+        lh = hsize * 1.06
+        head_y0 = tag_y + 30 + hsize * .9
+        bio_size, bio_w = 20, cw
+        bio_y0 = head_y0 + 2 * lh + 46
+    else:
+        x0, cw = 660, 480
+        tag_y = 140
+        hsize, lh, head_y0 = 64, 66, 222
+        bio_size, bio_w, bio_y0 = 19, 480, 401
+    bio = SANS.wrap("Roland Quarshie. Computer science at KNUST, building across software, AI and "
+                    "security, one core at a time.", bio_size, bio_w)
+    bio_lh = bio_size * 1.47
+    rule_y = bio_y0 + (len(bio) - 1) * bio_lh + 16 + (8 if ph else 0)
+    ro_y0 = rule_y + 24
+    ro_dx = (cw / 2) if ph else 240
+    sys_y = ro_y0 + 64
+    H = int(sys_y + 44) if ph else 600
+    boot_y = H / 2 + 18
 
     frames = ["000", "014", "037", "058", "071", "089", "100"]
     boot = []
@@ -27,7 +55,7 @@ def build_hero() -> str:
         anim = (f"keep .1s linear {i * .14:.2f}s both" if last
                 else f"frame .14s linear {i * .14:.2f}s forwards")
         boot.append(f'<path style="opacity:0;animation:{anim}" fill="{CREAM}" '
-                    f'd="{DISPLAY.path(f, 64, W / 2 - 4, 318, "end", -1)}"/>')
+                    f'd="{DISPLAY.path(f, 64, W / 2 - 4, boot_y, "end", -1)}"/>')
     css = f"""
 .boot{{animation:bootout .5s ease 1.55s both}}
 @keyframes bootout{{to{{opacity:0;visibility:hidden}}}}
@@ -55,10 +83,11 @@ def build_hero() -> str:
     rings.append(f'<circle cx="{cx}" cy="{cy}" r="184" fill="none" stroke="{SAND}" stroke-opacity=".25" '
                  f'stroke-dasharray="1 6" class="fade" style="--t:2.2s"/>')
     words = "ROLAND QUARSHIE  ·  LORDSCIENTIST  ·  KUMASI, GHANA  ·  SOFTWARE  ·  AI  ·  SECURITY  ·  "
-    rings.append(f'<g class="fade" style="--t:2.4s">{spinner(cx, cy, 90, f"""<g fill="{SAND}">{ring_text(MONO, words, 12.5, cx, cy, 204, 1.1)}</g>""")}</g>')
+    rings.append(f'<g class="fade" style="--t:2.4s">{spinner(cx, cy, 90, f"""<g fill="{SAND}">{ring_text(MONO, words, 12.5 / s_ ** .5, cx, cy, 204, 1.1)}</g>""")}</g>')
     rings.append(f'<g class="fade" style="--t:2.5s">' + spinner(
         cx, cy, 32, f'<path d="{arc_path(cx, cy, 228, -30, 30)}" fill="none" stroke="{EMBER}" stroke-opacity=".6" '
                     f'stroke-width="1.2"/><circle cx="{cx + 228}" cy="{cy}" r="3.5" fill="{AMBER}"/>') + "</g>")
+
     def pt(r, a):
         return f"{cx + r * math.cos(math.radians(a)):.1f},{cy + r * math.sin(math.radians(a)):.1f}"
     sweep = spinner(cx, cy, 6, f'<path d="M{pt(130, 0)}L{pt(158, 0)}A158,158 0 0 0 {pt(158, -50)}'
@@ -71,29 +100,36 @@ def build_hero() -> str:
         sats.append(f'<path d="{orbit}" fill="none" stroke="{SAND}" stroke-opacity=".10" class="fade" style="--t:2.6s"/>'
                     f'<g class="fade" style="--t:2.8s"><g><animateMotion dur="{dur}s" begin="-{i * 4}s" '
                     f'repeatCount="indefinite" path="{orbit}"/><circle r="9" fill="{col}" opacity=".18"/>'
-                    f'<circle r="4" fill="{col}"/>{label(name, 9, -7, 9, col, track=1)}</g></g>')
+                    f'<circle r="4" fill="{col}"/>{label(name, 9, -7, 9 / s_, col, track=1)}</g></g>')
+    assembly = f"""{''.join(sats)}
+<g clip-path="url(#face)"><image href="data:image/jpeg;base64,{portrait}" x="{cx - 120}" y="{cy - 120}" width="240" height="240"/>
+<rect x="{cx - 120}" y="{cy - 120}" width="240" height="240" fill="url(#facefade)"/></g>
+<circle class="pulse" cx="{cx}" cy="{cy}" r="128" fill="none" stroke="{AMBER}" stroke-width="1.5"/>
+<g class="fade" style="--t:2.3s">{sweep}</g>
+{''.join(rings)}
+{brackets(cx - 250, cy - 250, 500, 500, 18, SAND, .25)}
+<g class="fade" style="--t:2s">{label("CORE // ONLINE", cx - 250, cy - 262, 11 / s_, EMBER)}{label("SYS.LORDSCIENTIST", cx + 250, cy - 262, 11 / s_, ASH, "end")}</g>"""
+    if ph:
+        assembly = f'<g transform="translate({ax - cx * s_:.1f} {ay - cy * s_:.1f}) scale({s_})">{assembly}</g>'
 
-    x0 = 660
     head, clips = [], []
     for i, ln in enumerate(["I ENGINEER", "RESILIENT", "SOFTWARE."]):
-        y = 222 + i * 66
-        clips.append(f'<clipPath id="hl{i}"><rect x="{x0 - 10}" y="{y - 58}" width="560" height="72"/></clipPath>')
+        y = head_y0 + i * lh
+        clips.append(f'<clipPath id="hl{i}"><rect x="{x0 - 10}" y="{y - hsize * .9:.1f}" width="{cw + 20}" height="{hsize * 1.12:.1f}"/></clipPath>')
         head.append(f'<g clip-path="url(#hl{i})"><path class="mask-up" style="--t:{2.2 + i * .12:.2f}s" fill="{CREAM}" '
-                    f'd="{DISPLAY.path(ln, 64, x0, y, track=-2.2)}"/></g>')
-    bio = SANS.wrap("Roland Quarshie. Computer science at KNUST, building across software, AI and "
-                    "security, one core at a time.", 19, 480)
+                    f'd="{DISPLAY.path(ln, hsize, x0, y, track=-2.2 * hsize / 64)}"/></g>')
     bio_svg = "".join(f'<path class="rise" style="--t:{2.7 + i * .08:.2f}s" fill="{ASH}" '
-                      f'd="{SANS.path(ln, 19, x0, 401 + i * 28)}"/>' for i, ln in enumerate(bio))
+                      f'd="{SANS.path(ln, bio_size, x0, bio_y0 + i * bio_lh)}"/>' for i, ln in enumerate(bio))
     ro = []
     for i, (k, v) in enumerate([("LAT", "06.6885° N"), ("LON", "01.6244° W"), ("NODE", "KNUST / CS"),
                                 ("CORES", "03 ONLINE")]):
-        x, y = x0 + (i % 2) * 240, 500 + (i // 2) * 30
+        x, y = x0 + (i % 2) * ro_dx, ro_y0 + (i // 2) * 30
         ro.append(f'<g class="fade" style="--t:{3.0 + i * .1:.1f}s">{label(k, x, y, 11, ASH)}{label(v, x + 66, y, 11, ARC)}</g>')
 
     return (svg_open(W, H, "LordScientist: I engineer resilient software.",
                      "Roland Quarshie at the centre of a rotating HUD core, with three satellites for software, AI and "
                      "security. Computer science at KNUST in Kumasi, Ghana.", css)
-            + space(H, 1, (cx, cy, 420), 110)
+            + space(H, 1, (ax, ay, 420), 110)
             + f"""<defs>{''.join(clips)}
 <clipPath id="face"><circle class="iris" cx="{cx}" cy="{cy}" r="120"/></clipPath>
 <radialGradient id="facefade" cx="50%" cy="45%" r="55%"><stop offset=".7" stop-color="{OBSIDIAN}" stop-opacity="0"/>
@@ -102,29 +138,22 @@ def build_hero() -> str:
 <stop offset="1" stop-color="{ARC}" stop-opacity="0"/></linearGradient>
 <linearGradient id="scang" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{ARC}" stop-opacity="0"/>
 <stop offset="1" stop-color="{ARC}" stop-opacity=".5"/></linearGradient></defs>
-{''.join(sats)}
-<g clip-path="url(#face)"><image href="data:image/jpeg;base64,{portrait}" x="{cx - 120}" y="{cy - 120}" width="240" height="240"/>
-<rect x="{cx - 120}" y="{cy - 120}" width="240" height="240" fill="url(#facefade)"/></g>
-<circle class="pulse" cx="{cx}" cy="{cy}" r="128" fill="none" stroke="{AMBER}" stroke-width="1.5"/>
-<g class="fade" style="--t:2.3s">{sweep}</g>
-{''.join(rings)}
-{brackets(cx - 250, cy - 250, 500, 500, 18, SAND, .25)}
-<g class="fade" style="--t:2s">{label("CORE // ONLINE", cx - 250, cy - 262, 11, EMBER)}{label("SYS.LORDSCIENTIST", cx + 250, cy - 262, 11, ASH, "end")}</g>
-<g class="fade" style="--t:2.1s">{label("LORDSCIENTIST  ·  SOFTWARE ENGINEER", x0, 140, 12, EMBER)}</g>
-<rect class="fade" style="--t:2.1s" x="{x0}" y="152" width="34" height="2" fill="{EMBER}"/>
+{assembly}
+<g class="fade" style="--t:2.1s">{label("LORDSCIENTIST  ·  SOFTWARE ENGINEER", x0, tag_y, 12, EMBER)}</g>
+<rect class="fade" style="--t:2.1s" x="{x0}" y="{tag_y + 12}" width="34" height="2" fill="{EMBER}"/>
 {''.join(head)}
 {bio_svg}
-<path class="fade" style="--t:2.95s" d="M{x0},476H{x0 + 470}" stroke="{SAND}" stroke-opacity=".12"/>
+<path class="fade" style="--t:2.95s" d="M{x0},{rule_y:.1f}H{x0 + cw}" stroke="{SAND}" stroke-opacity=".12"/>
 {''.join(ro)}
-<g class="fade" style="--t:3.4s"><circle class="blink" cx="{x0 + 5}" cy="557" r="4.5" fill="{ARC}"/>
-{label("ALL SYSTEMS READY", x0 + 20, 562, 11, ARC)}</g>
+<g class="fade" style="--t:3.4s"><circle class="blink" cx="{x0 + 5}" cy="{sys_y - 5:.1f}" r="4.5" fill="{ARC}"/>
+{label("ALL SYSTEMS READY", x0 + 20, sys_y, 11, ARC)}</g>
 <rect class="scan" x="0" y="-60" width="{W}" height="60" fill="url(#scang)"/>
-<g class="boot"><rect width="{W}" height="{H}" fill="{OBSIDIAN}"/>
+<g class="boot"><rect width="{W}" height="{H}" fill="{BLACK}"/>
 {''.join(boot)}
-<path fill="{EMBER}" d="{DISPLAY.path('%', 30, W / 2 + 2, 318)}"/>
-<rect x="{W / 2 - 150}" y="346" width="300" height="1.5" fill="{SAND}" opacity=".15"/>
-<rect class="loadbar" x="{W / 2 - 150}" y="346" width="300" height="1.5" fill="{EMBER}"/>
-{label("INITIALISING CORE", W / 2, 386, 11, ASH, "middle", 3)}</g>
+<path fill="{EMBER}" d="{DISPLAY.path('%', 30, W / 2 + 2, boot_y)}"/>
+<rect x="{W / 2 - 150}" y="{boot_y + 28}" width="300" height="1.5" fill="{SAND}" opacity=".15"/>
+<rect class="loadbar" x="{W / 2 - 150}" y="{boot_y + 28}" width="300" height="1.5" fill="{EMBER}"/>
+{label("INITIALISING CORE", W / 2, boot_y + 68, 11, ASH, "middle", 3)}</g>
 """ + space_close(H, 1) + "</svg>")
 
 
@@ -207,11 +236,12 @@ CHIP_R = 22
 E = ".65 0 .35 1"    # ease in-out for the flights
 
 
-def chip_svg(tool: Tool, sid: str) -> str:
+def chip_svg(tool: Tool, sid: str, r: float = CHIP_R) -> str:
     fill = "" if tool.slug == "nmap" else f'fill="{tool.color}"'
-    return (f'<circle r="{CHIP_R}" fill="{OBSIDIAN}" fill-opacity=".82"/>'
-            f'<circle r="{CHIP_R}" fill="url(#gf)" stroke="url(#ge)"/>'
-            f'<use href="#{sid}" x="-14" y="-14" width="28" height="28" {fill}/>')
+    i = r * 1.27
+    return (f'<circle r="{r}" fill="{OBSIDIAN}" fill-opacity=".82"/>'
+            f'<circle r="{r}" fill="url(#gf)" stroke="url(#ge)"/>'
+            f'<use href="#{sid}" x="{-i / 2:.1f}" y="{-i / 2:.1f}" width="{i:.1f}" height="{i:.1f}" {fill}/>')
 
 
 def discrete(points: list[tuple[float, str]], T: float) -> tuple[str, str]:
@@ -262,10 +292,12 @@ def probe_ring(cx, cy) -> str:
             f'class="fade" style="--t:1s"/><g class="fade" style="--t:1.3s">{probes}</g>')
 
 
-def build_core(core: Core) -> str:
-    H = 820
-    cx, cy = 600, 470
-    seed = 10 + int(core.index)
+def core_system(core: Core, cx: float, cy: float, chip_r: float = CHIP_R, focus_scale: float = FOCUS_SCALE,
+                tags: bool = True, ro_name: float = 25, ro_sub: float = 11) -> dict:
+    """The orbital system in its own coordinates, plus focus readouts the caller places.
+
+    Returns symbols and readout defs, the layered system markup, one readout entry per focus
+    window (an opacity animation and the id to <use>), the tool count and the roster order."""
     N = sum(len(r.tools) for r in core.rings)
     reps = max(1, math.ceil(60 / (N * FOCUS_SLOT)))
     T = reps * N * FOCUS_SLOT                       # one full focus cycle
@@ -326,7 +358,7 @@ def build_core(core: Core) -> str:
             hide = (f'<animate attributeName="opacity" values="{hv}" keyTimes="{hkt}" calcMode="discrete" '
                     f'dur="{T:.3f}s" repeatCount="indefinite"/>')
             chip = (f'<g><animateTransform attributeName="transform" type="scale" values="{scale}" keyTimes="{kt}" {timing}/>'
-                    f'{chip_svg(tool, sid)}</g>')
+                    f'{chip_svg(tool, sid, chip_r)}</g>')
             tw = MONO.width(tool.name, 12, .5) + 18
             tag = (f'<g opacity="0"><animate attributeName="opacity" values="{tag_op}" keyTimes="{kt}" {timing}/>'
                    f'<rect x="{-tw / 2:.1f}" y="31" width="{tw:.1f}" height="21" rx="10.5" fill="{OBSIDIAN}" fill-opacity=".82" '
@@ -334,12 +366,13 @@ def build_core(core: Core) -> str:
                    f'<path fill="{SAND}" d="{MONO.path(tool.name, 12, 0, 45.6, "middle", .5)}"/></g>')
             back.append(f"<g>{motion}{light}<g>{hide}{chip}</g></g>")
             front.append(f'<g>{motion}{light}<animate attributeName="visibility" values="{vis}" keyTimes="0;.5" '
-                         f'calcMode="discrete" {timing}/><g>{hide}{chip}{tag}</g></g>')
+                         f'calcMode="discrete" {timing}/><g>{hide}{chip}{tag if tags else ""}</g></g>')
 
     # Ghosts: the copy of each tool that flies into the nucleus during its window.
     glow_pts, readout_defs = [], {}
+    rh = ro_name * 1.6 + ro_sub * 2.2           # readout pill height
     for ri, ring in enumerate(core.rings):
-        symbols.append(f'<path id="rt{ri}" fill="{EMBER}" d="{MONO.path(ring.title, 11, 0, 0, "start", 2)}"/>')
+        symbols.append(f'<path id="rt{ri}" fill="{EMBER}" d="{MONO.path(ring.title, ro_sub, 0, 0, "start", 2)}"/>')
     for j, (ri, k) in enumerate(seq):
         ring, tool = core.rings[ri], core.rings[ri].tools[k]
         ws = FOCUS_START + j * FOCUS_SLOT
@@ -359,30 +392,29 @@ def build_core(core: Core) -> str:
             f'<animate attributeName="opacity" values="{o0:.2f};1;1;{o1:.2f};0;0" '
             f'keyTimes="0;{ka:.5f};{kb:.5f};{kl:.5f};{kl + 1e-4:.5f};1" {timing}/>'
             f'<g><animateTransform attributeName="transform" type="scale" '
-            f'values="{depth_scale(d0):.3f};{FOCUS_SCALE};{FOCUS_SCALE};{depth_scale(d1):.3f};{depth_scale(d1):.3f}" '
+            f'values="{depth_scale(d0):.3f};{focus_scale};{focus_scale};{depth_scale(d1):.3f};{depth_scale(d1):.3f}" '
             f'keyTimes="{times}" calcMode="spline" keySplines="{splines}" {timing}/>'
-            f'<circle r="{CHIP_R + 3}" fill="none" stroke="{tool.color}" stroke-width=".8" opacity="0">'
+            f'<circle r="{chip_r + 3}" fill="none" stroke="{tool.color}" stroke-width=".8" opacity="0">'
             f'<animate attributeName="opacity" values="0;0;.9;.9;0;0" keyTimes="0;{ka:.5f};{ka + .25 / T:.5f};'
             f'{kb - .1 / T:.5f};{kb:.5f};1" {timing}/></circle>'
-            f'{chip_svg(tool, f"i{ri}_{k}")}</g></g>')
+            f'{chip_svg(tool, f"i{ri}_{k}", chip_r)}</g></g>')
         # The readout under the nucleus: name, shell, position in the roster (drawn once, reused per window).
         rid_ = f"ro{ri}_{k}"
         if rid_ not in readout_defs:
             counter = f"{order.index((ri, k)) + 1:02d}/{N:02d}"
-            cw_, tw_ = MONO.width(counter, 11, 2), MONO.width(ring.title, 11, 2)
-            name_w = DISPLAY.width(tool.name.upper(), 25, -.7)
+            cw_, tw_ = MONO.width(counter, ro_sub, 2), MONO.width(ring.title, ro_sub, 2)
+            name_w = DISPLAY.width(tool.name.upper(), ro_name, -.7)
             pw = max(name_w, cw_ + 18 + tw_) + 44
             sx = -(cw_ + 18 + tw_) / 2
             readout_defs[rid_] = (
-                f'<g id="{rid_}"><rect x="{-pw / 2:.1f}" y="0" width="{pw:.1f}" height="64" rx="18" fill="{OBSIDIAN}" fill-opacity=".86"/>'
-                + glass_card(-pw / 2, 0, pw, 64, 18)
-                + f'<path fill="{CREAM}" d="{DISPLAY.path(tool.name.upper(), 25, 0, 31, "middle", -.7)}"/>'
-                f'<path fill="{ARC}" d="{MONO.path(counter, 11, sx, 51, "start", 2)}"/>'
-                f'<use href="#rt{ri}" x="{sx + cw_ + 18:.1f}" y="51"/></g>')
-        readouts.append(
-            f'<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" '
-            f'keyTimes="0;{fly_in / T:.5f};{(fly_in + .3) / T:.5f};{(L - fly_out - .05) / T:.5f};{(L - fly_out + .2) / T:.5f};1" {timing}/>'
-            f'<use href="#{rid_}" x="{cx}" y="{cy - 100 - 64}"/></g>')
+                f'<g id="{rid_}"><rect x="{-pw / 2:.1f}" y="0" width="{pw:.1f}" height="{rh:.0f}" rx="18" fill="{OBSIDIAN}" fill-opacity=".86"/>'
+                + glass_card(-pw / 2, 0, pw, rh, 18)
+                + f'<path fill="{CREAM}" d="{DISPLAY.path(tool.name.upper(), ro_name, 0, ro_name * 1.24, "middle", -.7)}"/>'
+                f'<path fill="{ARC}" d="{MONO.path(counter, ro_sub, sx, rh - ro_sub * 1.18, "start", 2)}"/>'
+                f'<use href="#rt{ri}" x="{sx + cw_ + 18:.1f}" y="{rh - ro_sub * 1.18:.1f}"/></g>')
+        readouts.append((f'<animate attributeName="opacity" values="0;0;1;1;0;0" '
+                         f'keyTimes="0;{fly_in / T:.5f};{(fly_in + .3) / T:.5f};{(L - fly_out - .05) / T:.5f};'
+                         f'{(L - fly_out + .2) / T:.5f};1" {timing}/>', rid_))
         glow_pts.append((ws, tool.color if tool.color not in (CREAM,) else AMBER))
     gkt, gv = discrete(glow_pts, T)
     glow_anim = (f'<animate attributeName="stop-color" values="{gv}" keyTimes="{gkt}" calcMode="discrete" '
@@ -392,6 +424,27 @@ def build_core(core: Core) -> str:
     outer = orbits[-1]
     spokes = "".join(f'M{cx},{cy}L{x:.1f},{y:.1f}' for x, y, _ in (outer.at(f / 12) for f in range(12)))
     plane = f'<path d="{spokes}" stroke="{SAND}" stroke-opacity=".05"/>'
+
+    layers = (f'<g class="fade" style="--t:.2s;--d:1.6s">{plane}{"".join(rails_back)}</g>'
+              + f'<g class="fade" style="--t:.6s;--d:1.4s">{"".join(back)}</g>'
+              + f'<g class="fade" style="--t:.1s">{nucleus(core.key, cx, cy, glow_anim)}</g>'
+              + f'<g class="fade" style="--t:.3s;--d:1.6s">{"".join(rails_front)}{"".join(badges)}</g>'
+              + f'<g class="fade" style="--t:.6s;--d:1.4s">{"".join(front)}</g>'
+              + "".join(ghosts))
+    return {"symbols": symbols, "readout_defs": readout_defs, "layers": layers, "readouts": readouts,
+            "N": N, "order": order, "rh": rh}
+
+
+def place_readouts(readouts, x: float, y: float) -> str:
+    return "".join(f'<g opacity="0">{anim}<use href="#{rid}" x="{x:.1f}" y="{y:.1f}"/></g>' for anim, rid in readouts)
+
+
+def build_core(core: Core) -> str:
+    H = 820
+    cx, cy = 600, 470
+    seed = 10 + int(core.index)
+    sysm = core_system(core, cx, cy)
+    N = sysm["N"]
 
     head = DISPLAY.path(core.title, 54, 60, 134, track=-1.8)
     blurb = SANS.wrap(core.blurb, 19, 560)
@@ -410,14 +463,9 @@ def build_core(core: Core) -> str:
     return (svg_open(W, H, f"Core {core.index}: {core.title.rstrip('.').capitalize()}",
                      f"{core.blurb} In orbit, {names}. Each tool in turn comes into focus at the centre.", "")
             + space(H, seed, (cx, cy, 520), 120)
-            + f"<defs>{''.join(symbols)}</defs>"
-            + f'<g class="fade" style="--t:.2s;--d:1.6s">{plane}{"".join(rails_back)}</g>'
-            + f'<g class="fade" style="--t:.6s;--d:1.4s">{"".join(back)}</g>'
-            + f'<g class="fade" style="--t:.1s">{nucleus(core.key, cx, cy, glow_anim)}</g>'
-            + f'<g class="fade" style="--t:.3s;--d:1.6s">{"".join(rails_front)}{"".join(badges)}</g>'
-            + f'<g class="fade" style="--t:.6s;--d:1.4s">{"".join(front)}</g>'
-            + f"<defs>{''.join(readout_defs.values())}</defs>"
-            + "".join(ghosts) + "".join(readouts)
+            + f"<defs>{''.join(sysm['symbols'])}{''.join(sysm['readout_defs'].values())}</defs>"
+            + sysm["layers"]
+            + place_readouts(sysm["readouts"], cx, cy - 100 - sysm["rh"])
             + f'<g class="rise" style="--t:.2s">{label(f"CORE {core.index} / 03", 60, 70, 12, EMBER)}'
               f'<rect x="60" y="82" width="34" height="2" fill="{EMBER}"/></g>'
             + f'<path class="rise" style="--t:.3s" fill="{CREAM}" d="{head}"/>'
@@ -752,11 +800,22 @@ def build_button(text: str, glow: str = EMBER) -> str:
 
 # ── README ───────────────────────────────────────────────────────────────
 REPO_RAW = "https://raw.githubusercontent.com/LordScientist/LordScientist/output"
+MAIN_RAW = "https://raw.githubusercontent.com/LordScientist/LordScientist/main"
+PHONE_MEDIA = "(max-width: 600px)"
+
+
+def picture(desktop: str, phone_src: str | None, alt: str, width: str = "100%") -> str:
+    """An image that swaps to its phone layout on narrow screens."""
+    img = f'<img src="{desktop}" width="{width}" alt="{alt}">'
+    if not phone_src:
+        return img
+    return f'<picture><source media="{PHONE_MEDIA}" srcset="{phone_src}">{img}</picture>'
 
 
 def build_readme(a: dict[str, str]) -> str:
     def img(key, alt):
-        return f'<img src="assets/{a[key]}" width="100%" alt="{alt}">'
+        ph = a.get(f"{key}-phone")
+        return picture(f"assets/{a[key]}", f"{MAIN_RAW}/assets/{ph}" if ph else None, alt)
 
     def tools(core):
         return "\n".join(f"- **{r.title.capitalize()}**: " + ", ".join(t.name for t in r.tools) for r in core.rings)
@@ -781,8 +840,8 @@ def build_readme(a: dict[str, str]) -> str:
 {img("core-security", "Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit; each one in turn comes into focus at the centre.")}
 {img("queries", "Open queries: three questions I am sitting with.")}
 {img("quotes", "Transmission log: seven aphorisms that arrive one at a time.")}
-<img src="{REPO_RAW}/telemetry-reactor.svg" width="100%" alt="Contribution telemetry: a year of weekly activity as a radial spectrum, with streaks and peak day.">
-<img src="{REPO_RAW}/telemetry-skyline.svg" width="100%" alt="Commit skyline: the last year of contributions as an isometric city.">
+{picture(f"{REPO_RAW}/telemetry-reactor.svg", f"{REPO_RAW}/telemetry-reactor-phone.svg", "Contribution telemetry: a year of weekly activity as a radial spectrum, with streaks and peak day.")}
+{picture(f"{REPO_RAW}/telemetry-skyline.svg", f"{REPO_RAW}/telemetry-skyline-phone.svg", "Commit skyline: the last year of contributions as an isometric city.")}
 {img("footer", "To infinity and beyond. End of transmission.")}
 
 <a href="https://portfolio.lordscientist.work"><img src="assets/{a['button-portfolio']}" width="240" alt="View portfolio"></a>&nbsp;&nbsp;<a href="https://www.linkedin.com/in/roland-quarshie"><img src="assets/{a['button-linkedin']}" width="240" alt="LinkedIn"></a>
@@ -799,7 +858,8 @@ def build_readme(a: dict[str, str]) -> str:
 
 <!--
   Generated by scripts/build_assets.py: edit that file, then run  python3 scripts/build_assets.py
-  The telemetry panels are rebuilt every six hours by .github/workflows/telemetry.yml.
+  Panels marked -phone are 480px layouts swapped in on narrow screens (scripts/build_phone.py).
+  The telemetry panels are rebuilt hourly by .github/workflows/telemetry.yml.
 -->
 """
 
@@ -819,6 +879,8 @@ def main() -> None:
         "button-portfolio": build_button("VIEW PORTFOLIO ↗"),
         "button-linkedin": build_button("LINKEDIN ↗", ARC_DEEP),
     }
+    import build_phone
+    panels.update(build_phone.build_all(sys.modules[__name__]))
     names = {}
     for key, svg in panels.items():
         names[key] = write_hashed(OUT, key, svg)

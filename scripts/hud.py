@@ -42,7 +42,30 @@ ARC = "#38BDF8"       # arc-reactor blue: system status, readouts, scanners, dat
 ARC_DEEP = "#2563EB"
 NAVY = "#0A1A3A"
 
-W = 1200
+W = 1200          # current panel width; set_width() switches it for the phone layouts
+PHONE_W = 480     # phone panels: GitHub shows them ~340-400px wide, so text keeps ~75% of its size
+
+
+def set_width(w: int, *modules) -> None:
+    """Switch the panel width for hud and for any builder modules that imported W."""
+    global W
+    W = w
+    for m in modules:
+        m.W = w
+
+
+def phone() -> bool:
+    return W < 800
+
+
+def pad() -> float:
+    """Content margin from the panel edge."""
+    return 34 if phone() else 60
+
+
+def inset() -> float:
+    """Where the corner brackets sit."""
+    return 22 if phone() else 28
 
 
 # ── fonts: text → vector paths ───────────────────────────────────────────
@@ -276,7 +299,8 @@ def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, sta
         f'<circle cx="{fx * W:.0f}" cy="{fy * h:.0f}" r="{r - .75}" fill="none" '
         f'stroke="{"#E0F2FE" if (i + seed) % 2 else FLARE}" stroke-opacity=".35" '
         f'stroke-width="1.5" stroke-dasharray="{r * 1.2:.0f} {r * 9:.0f}" transform="rotate(200 {fx * W:.0f} {fy * h:.0f})"/>'
-        for i, (fx, fy, r) in enumerate(PLANET_LAYOUTS[seed % len(PLANET_LAYOUTS)]))
+        for i, (fx, fy, r) in enumerate((fx, fy, r * (.6 if phone() else 1))
+                                        for fx, fy, r in PLANET_LAYOUTS[seed % len(PLANET_LAYOUTS)]))
     g = ""
     if glow:
         gx, gy, gr = glow
@@ -382,11 +406,12 @@ def spinner(cx, cy, dur, body, rev=False, extra_cls="") -> str:
 def chrome(h: int, name: str, status: str, status_color: str = ARC, seed: int = 0) -> str:
     """The shared panel frame: corner brackets, section name, live status."""
     sw = label_width(status, 11)
-    return (brackets(28, 28, W - 56, h - 56, 20, SAND, .18)
-            + f'<g class="fade" style="--t:.1s">{label(name, 60, 66, 12, EMBER, track=3)}'
-            f'{label(status, W - 60, 66, 11, SAND, "end")}'
-            f'<circle class="blink" cx="{W - 60 - sw - 15:.1f}" cy="61" r="4" fill="{status_color}"/></g>'
-            f'<path class="draw" pathLength="1" style="--t:.15s;--d:1.2s" d="M60,84H{W - 60}" '
+    p, b = pad(), inset()
+    return (brackets(b, b, W - 2 * b, h - 2 * b, 20, SAND, .18)
+            + f'<g class="fade" style="--t:.1s">{label(name, p, 66, 12, EMBER, track=3)}'
+            f'{label(status, W - p, 66, 11, SAND, "end")}'
+            f'<circle class="blink" cx="{W - p - sw - 15:.1f}" cy="61" r="4" fill="{status_color}"/></g>'
+            f'<path class="draw" pathLength="1" style="--t:.15s;--d:1.2s" d="M{p},84H{W - p}" '
             f'stroke="{SAND}" stroke-opacity=".12"/>')
 
 
