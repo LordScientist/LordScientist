@@ -1,4 +1,4 @@
-name: Weave contribution snake
+name: Contribution trail
 
 on:
   schedule:
@@ -15,13 +15,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Generate snake SVGs in kente colours
+      - name: Generate snake SVGs in core amber
         uses: Platane/snk/svg-only@v3
         with:
           github_user_name: ${{ github.repository_owner }}
           outputs: |
-            dist/snake-dark.svg?palette=github-dark&color_snake=#F4B92E&color_dots=#161b22,#0f4d36,#12865a,#1fa36b,#f4b92e
-            dist/snake-light.svg?color_snake=#CE1126&color_dots=#ebedf0,#b9e3cb,#5fc08e,#1fa36b,#006b3f
+            dist/snake-dark.svg?palette=github-dark&color_snake=#FBBF24&color_dots=#161310,#4a2a07,#8a4f06,#d97706,#fbbf24
+            dist/snake-light.svg?color_snake=#A95F3C&color_dots=#ebedf0,#fde7c2,#f8c46b,#e8920f,#b45309
 
       - name: Publish to the output branch
         uses: crazy-max/ghaction-github-pages@v4
