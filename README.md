@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="assets/hero.23fdd3fd.svg" width="100%" alt="LordScientist. I engineer resilient software. Roland Quarshie, computer science at KNUST in Kumasi, Ghana, building across software, AI and security.">
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/main/assets/hero-phone.a3b8f445.svg"><img src="assets/hero.e060f9db.svg" width="100%" alt="LordScientist. I engineer resilient software. Roland Quarshie, computer science at KNUST in Kumasi, Ghana, building across software, AI and security."></picture>
 <img src="assets/divider.a3d5ea05.svg" width="100%" alt="">
-<img src="assets/profile.1bf78181.svg" width="100%" alt="Profile: a little bit science, a little bit art. Curiosity matrix: drawing, novel writing, novels, history and philosophy, tech for Ghana, community.">
-<img src="assets/core-software.ae7ccf0d.svg" width="100%" alt="Core 01, Software: TypeScript, Python, React, Next.js, Docker, Git and 35 more tools in orbit; each one in turn comes into focus at the centre.">
-<img src="assets/core-ai.1b16c467.svg" width="100%" alt="Core 02, Artificial intelligence: PyTorch, Hugging Face, LangChain, Claude and 26 more tools in orbit; each one in turn comes into focus at the centre.">
-<img src="assets/core-security.1cc334c8.svg" width="100%" alt="Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit; each one in turn comes into focus at the centre.">
-<img src="assets/queries.b854bca1.svg" width="100%" alt="Open queries: three questions I am sitting with.">
-<img src="assets/quotes.3225ce4a.svg" width="100%" alt="Transmission log: seven aphorisms that arrive one at a time.">
-<img src="https://raw.githubusercontent.com/LordScientist/LordScientist/output/telemetry-reactor.svg" width="100%" alt="Contribution telemetry: a year of weekly activity as a radial spectrum, with streaks and peak day.">
-<img src="https://raw.githubusercontent.com/LordScientist/LordScientist/output/telemetry-skyline.svg" width="100%" alt="Commit skyline: the last year of contributions as an isometric city.">
-<img src="assets/footer.d04d9fa5.svg" width="100%" alt="To infinity and beyond. End of transmission.">
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/main/assets/profile-phone.0e8e4fa5.svg"><img src="assets/profile.1bf78181.svg" width="100%" alt="Profile: a little bit science, a little bit art. Curiosity matrix: drawing, novel writing, novels, history and philosophy, tech for Ghana, community."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/main/assets/core-software-phone.10fa208d.svg"><img src="assets/core-software.e9e2c868.svg" width="100%" alt="Core 01, Software: TypeScript, Python, React, Next.js, Docker, Git and 35 more tools in orbit; each one in turn comes into focus at the centre."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/main/assets/core-ai-phone.f2499cc2.svg"><img src="assets/core-ai.c2eb810f.svg" width="100%" alt="Core 02, Artificial intelligence: PyTorch, Hugging Face, LangChain, Claude and 26 more tools in orbit; each one in turn comes into focus at the centre."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/main/assets/core-security-phone.d086ee27.svg"><img src="assets/core-security.b12de237.svg" width="100%" alt="Core 03, Cybersecurity: Nmap, Wireshark, Metasploit, Burp Suite, Kali and 6 more tools in orbit; each one in turn comes into focus at the centre."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/main/assets/queries-phone.0372e8c3.svg"><img src="assets/queries.b854bca1.svg" width="100%" alt="Open queries: three questions I am sitting with."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/main/assets/quotes-phone.8892a142.svg"><img src="assets/quotes.3225ce4a.svg" width="100%" alt="Transmission log: seven aphorisms that arrive one at a time."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/output/telemetry-reactor-phone.svg"><img src="https://raw.githubusercontent.com/LordScientist/LordScientist/output/telemetry-reactor.svg" width="100%" alt="Contribution telemetry: a year of weekly activity as a radial spectrum, with streaks and peak day."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/output/telemetry-skyline-phone.svg"><img src="https://raw.githubusercontent.com/LordScientist/LordScientist/output/telemetry-skyline.svg" width="100%" alt="Commit skyline: the last year of contributions as an isometric city."></picture>
+<picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/LordScientist/LordScientist/main/assets/footer-phone.0d2bcb39.svg"><img src="assets/footer.d04d9fa5.svg" width="100%" alt="To infinity and beyond. End of transmission."></picture>
 
 <a href="https://portfolio.lordscientist.work"><img src="assets/button-portfolio.7b228bfc.svg" width="240" alt="View portfolio"></a>&nbsp;&nbsp;<a href="https://www.linkedin.com/in/roland-quarshie"><img src="assets/button-linkedin.f76d272b.svg" width="240" alt="LinkedIn"></a>
 
@@ -80,5 +80,6 @@ I read history to see how people were wrong at scale, philosophy to learn how to
 
 <!--
   Generated by scripts/build_assets.py: edit that file, then run  python3 scripts/build_assets.py
-  The telemetry panels are rebuilt every six hours by .github/workflows/telemetry.yml.
+  Panels marked -phone are 480px layouts swapped in on narrow screens (scripts/build_phone.py).
+  The telemetry panels are rebuilt hourly by .github/workflows/telemetry.yml.
 -->
