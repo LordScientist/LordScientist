@@ -210,12 +210,12 @@ def build_footer() -> str:
 
 # ── the three cores ──────────────────────────────────────────────────────
 def build_core(core) -> str:
-    """The orbit system shrunk to the panel width with larger chips, the focus readout under it,
-    and a full roster of the tools as labelled pills, so every skill is readable on a phone."""
+    """The orbit system at the panel width, the focused tool's name under the centre, and a full
+    roster of the tools as labelled pills, so every skill is readable on a phone."""
     x0, cw = _x0(), _cw()
     seed = 10 + int(core.index)
-    cx, cy = 600, 470
-    sysm = B.core_system(core, cx, cy, chip_r=40, focus_scale=1.55, tags=False, ro_name=28, ro_sub=13)
+    R = W / 2 - (64 if core.extra_art else 40)
+    sysm = B.core_system(core, R, icon=26, focus_scale=2.2, numbers=False)
     N = sysm["N"]
 
     # header
@@ -233,17 +233,15 @@ def build_core(core) -> str:
         out.append(f'<path class="rise" style="--t:.45s" fill="{ASH}" d="{SANS.path(ln, 19, x0, y)}"/>')
         y += 28
 
-    # the orbit system, scaled to fit
-    rx_max = max(r.rx for r in core.rings) + (60 if core.extra_art else 46)
-    ry_max = max((r.ry or r.rx * .44) for r in core.rings) + (40 if core.extra_art else 46)
-    s = (W - 20) / (2 * rx_max)
-    sys_top = y + 6
-    tx, ty = W / 2 - cx * s, sys_top + ry_max * s - cy * s
-    extras = core.extra_art(cx, cy) if core.extra_art else ""
-    out.append(f'<g transform="translate({tx:.1f} {ty:.1f}) scale({s:.4f})">{sysm["layers"]}{extras}</g>')
-    y = sys_top + 2 * ry_max * s + 14
-    out.append(B.place_readouts(sysm["readouts"], W / 2, y))
-    y += sysm["rh"] + 44
+    # the orbit system
+    reach = R + (44 if core.extra_art else 22)
+    cx, cy = W / 2, y + 8 + reach
+    extras = core.extra_art(R) if core.extra_art else ""
+    out.append(f'<g transform="translate({cx} {cy:.1f})">{sysm["layers"]}{extras}</g>')
+    pill_y = sysm["focus_r"] + 12
+    for anim, ri, k in sysm["readouts"]:
+        out.append(f'<g opacity="0" transform="translate({cx} {cy:.1f})">{anim}{B.focus_pill(core.rings[ri].tools[k], pill_y, 13)}</g>')
+    y = cy + reach + 40
 
     # the roster: every tool by shell, as readable pills
     for ri, ring in enumerate(core.rings):
@@ -270,8 +268,8 @@ def build_core(core) -> str:
     names = "; ".join(f"{r.title.lower()}: " + ", ".join(t.name for t in r.tools) for r in core.rings)
     return (svg_open(W, H, f"Core {core.index}: {core.title.rstrip('.').capitalize()}",
                      f"{core.blurb} In orbit, {names}. Each tool in turn comes into focus at the centre.", "")
-            + space(H, seed, (W / 2, sys_top + ry_max * s, 300), 70)
-            + f"<defs>{''.join(sysm['symbols'])}{''.join(sysm['readout_defs'].values())}</defs>"
+            + space(H, seed, (cx, cy, 300), 70)
+            + f"<defs>{''.join(sysm['symbols'])}</defs>"
             + "".join(out)
             + brackets(inset(), inset(), W - 2 * inset(), H - 2 * inset(), 20, SAND, .18)
             + space_close(H, seed) + "</svg>")
