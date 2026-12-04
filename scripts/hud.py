@@ -15,6 +15,8 @@ import html
 import math
 import random
 import re
+import struct
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -282,6 +284,21 @@ def glass_card(x: float, y: float, w: float, h: float, rx: float = 14, prefix: s
             f'<path d="M{x + rx},{y + .8}H{x + w - rx}" stroke="url(#{prefix}gh)" stroke-width="1.2"/>')
 
 
+def _grain_tile(size: int = 64, seed: int = 7) -> str:
+    """A grey noise tile as a PNG data URI. Baked once: an feTurbulence filter is recomputed on
+    every animation frame, which was the largest single cost in the animated panels."""
+    rnd = random.Random(seed)
+    rows = b"".join(b"\x00" + bytes(rnd.randrange(256) for _ in range(size)) for _ in range(size))
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+    return "data:image/png;base64," + base64.b64encode(png).decode()
+
+
+GRAIN_TILE = _grain_tile()
+
+
 def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, stars: int = 90,
           grid: bool = True) -> str:
     """Open a panel: planets behind a frosted glass card, starfield and grid on the glass."""
@@ -332,8 +349,7 @@ def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, sta
 <filter id="frost{seed}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34"/></filter>
 <radialGradient id="vig{seed}" cx="50%" cy="50%" r="75%"><stop offset=".6" stop-color="#000" stop-opacity="0"/>
 <stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>
-<filter id="grain{seed}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
-<feColorMatrix type="saturate" values="0"/></filter></defs>
+<pattern id="grain{seed}" width="64" height="64" patternUnits="userSpaceOnUse"><image href="{GRAIN_TILE}" width="64" height="64"/></pattern></defs>
 <g clip-path="url(#frame{seed})"><rect width="{W}" height="{h}" fill="{BLACK}"/><g id="planets{seed}" opacity=".8">{planets}</g>
 <g clip-path="url(#card{seed})"><rect width="{W}" height="{h}" fill="{BLACK}" fill-opacity=".9"/>
 <rect width="{W}" height="{h}" fill="url(#neb{seed})"/>
@@ -344,7 +360,7 @@ def space(h: int, seed: int, glow: tuple[float, float, float] | None = None, sta
 
 def space_close(h: int, seed: int) -> str:
     m, rx = GLASS_M, GLASS_RX
-    return (f'<rect width="{W}" height="{h}" filter="url(#grain{seed})" opacity=".05"/>'
+    return (f'<rect width="{W}" height="{h}" fill="url(#grain{seed})" opacity=".05"/>'
             f'<rect width="{W}" height="{h}" fill="url(#vig{seed})"/></g>'
             f'<rect x="{m + .5}" y="{m + .5}" width="{W - 2 * m - 1}" height="{h - 2 * m - 1}" rx="{rx}" '
             f'fill="none" stroke="url(#ge)" stroke-width="1.2"/>'
