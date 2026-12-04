@@ -243,8 +243,8 @@ def build_skyline(s: Stats) -> str:
         cs = (W - 24) / (foot_w + 70)                        # city scale
         km = 1 / cs ** .8                                    # keep city labels legible after scaling
         x0, cw = pad(), W - 2 * pad()
-        sub = SANS.wrap("One tower per day. The taller it stands, the more I shipped.", 18, cw)
-        city_top = 164 + 26 * len(sub) + 26
+        sub = SANS.wrap("One tower per day. The taller it stands, the more I shipped.", 20, cw)
+        city_top = 166 + 28 * len(sub) + 26
         city_x0 = ox + 7 * v[0] - 30                          # left edge of the city in desktop units
     else:
         cs, km, x0, cw = 1, 1, 60, W - 120
@@ -323,7 +323,7 @@ def build_skyline(s: Stats) -> str:
         lxp, anc = (bx - 10, "end") if right else (bx + 10, "start")
         beacon = (f'<g class="fade" style="--t:2.6s"><path d="M{bx:.1f},{by:.1f}V{by - 90:.1f}" stroke="url(#beam)" stroke-width="2"/>'
                   f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="5" fill="{FLARE}"><animate attributeName="r" values="4;8;4" dur="2s" repeatCount="indefinite"/></circle>'
-                  f'{label(pk, lxp, by - 78, 11 * km, AMBER, anc)}{label(nice_date(s.peak_date), lxp, by - 78 + 16 * km, 10 * km, ASH, anc)}</g>')
+                  f'{label(pk, lxp, by - 84, 11 * km, AMBER, anc)}{label(nice_date(s.peak_date), lxp, by - 84 + label_size(11 * km) + 6 * km, 10 * km, ASH, anc)}</g>')
     first, last = nice_date(s.days[0][0]), nice_date(s.last_date)
     lx = W - x0 - label_width("MORE", 10) - 14 - 5 * 18
     legend = "".join(f'<rect x="{lx + k * 18}" y="{H - 74}" width="12" height="12" rx="2" fill="{heat(f) if f else SAND}" '
@@ -337,7 +337,7 @@ def build_skyline(s: Stats) -> str:
 <linearGradient id="beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{FLARE}"/><stop offset="1" stop-color="{AMBER}" stop-opacity="0"/></linearGradient></defs>"""
             + chrome(H, "TELEMETRY", f"{s.total:,} CONTRIBUTIONS" if ph else f"{s.total:,} CONTRIBUTIONS  /  12 MONTHS")
             + f'<path class="rise" style="--t:.2s" fill="{CREAM}" d="{DISPLAY.path("COMMIT SKYLINE.", 32 if ph else 34, x0, 132, track=-1)}"/>'
-            + "".join(f'<path class="rise" style="--t:.3s" fill="{ASH}" d="{SANS.path(ln, 18, x0, 164 + i * 26)}"/>'
+            + "".join(f'<path class="rise" style="--t:.3s" fill="{ASH}" d="{SANS.path(ln, 20, x0, 166 + i * 28)}"/>'
                       for i, ln in enumerate(sub))
             + (f'<g transform="translate({tx:.1f} {city_top - cy0 * cs:.1f}) scale({cs:.4f})">' if ph else "<g>")
             + f'<g class="fade" style="--t:.3s" fill="{SAND}" fill-opacity=".07" stroke="{SAND}" stroke-opacity=".10" stroke-width=".6">{"".join(tiles)}</g>'

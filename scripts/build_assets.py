@@ -31,20 +31,20 @@ def build_hero() -> str:
         hsize = min(56, cw / max(DISPLAY.width(t, 1, -2.2 / 64) for t in ["I ENGINEER", "RESILIENT", "SOFTWARE."]))
         lh = hsize * 1.06
         head_y0 = tag_y + 30 + hsize * .9
-        bio_size, bio_w = 20, cw
+        bio_size, bio_w = 21, cw
         bio_y0 = head_y0 + 2 * lh + 46
     else:
         x0, cw = 660, 480
         tag_y = 140
         hsize, lh, head_y0 = 64, 66, 222
-        bio_size, bio_w, bio_y0 = 19, 480, 401
+        bio_size, bio_w, bio_y0 = 22, 480, 398
     bio = SANS.wrap("Roland Quarshie. Computer science at KNUST, building across software, AI and "
                     "security, one core at a time.", bio_size, bio_w)
-    bio_lh = bio_size * 1.47
+    bio_lh = bio_size * 1.42
     rule_y = bio_y0 + (len(bio) - 1) * bio_lh + 16 + (8 if ph else 0)
     ro_y0 = rule_y + 24
     ro_dx = (cw / 2) if ph else 240
-    sys_y = ro_y0 + 64
+    sys_y = ro_y0 + 74
     H = int(sys_y + 44) if ph else 600
     boot_y = H / 2 + 18
 
@@ -83,7 +83,7 @@ def build_hero() -> str:
     rings.append(f'<circle cx="{cx}" cy="{cy}" r="184" fill="none" stroke="{SAND}" stroke-opacity=".25" '
                  f'stroke-dasharray="1 6" class="fade" style="--t:2.2s"/>')
     words = "ROLAND QUARSHIE  ·  LORDSCIENTIST  ·  KUMASI, GHANA  ·  SOFTWARE  ·  AI  ·  SECURITY  ·  "
-    rings.append(f'<g class="fade" style="--t:2.4s">{spinner(cx, cy, 90, f"""<g fill="{SAND}">{ring_text(MONO, words, 12.5 / s_ ** .5, cx, cy, 204, 1.1)}</g>""")}</g>')
+    rings.append(f'<g class="fade" style="--t:2.4s">{spinner(cx, cy, 90, f"""<g fill="{SAND}">{ring_text(MONO_L, words, 14.5 / s_ ** .5, cx, cy, 204, .9)}</g>""")}</g>')
     rings.append(f'<g class="fade" style="--t:2.5s">' + spinner(
         cx, cy, 32, f'<path d="{arc_path(cx, cy, 228, -30, 30)}" fill="none" stroke="{EMBER}" stroke-opacity=".6" '
                     f'stroke-width="1.2"/><circle cx="{cx + 228}" cy="{cy}" r="3.5" fill="{AMBER}"/>') + "</g>")
@@ -123,8 +123,8 @@ def build_hero() -> str:
     ro = []
     for i, (k, v) in enumerate([("LAT", "06.6885° N"), ("LON", "01.6244° W"), ("NODE", "KNUST / CS"),
                                 ("CORES", "03 ONLINE")]):
-        x, y = x0 + (i % 2) * ro_dx, ro_y0 + (i // 2) * 30
-        ro.append(f'<g class="fade" style="--t:{3.0 + i * .1:.1f}s">{label(k, x, y, 11, ASH)}{label(v, x + 66, y, 11, ARC)}</g>')
+        x, y = x0 + (i % 2) * ro_dx, ro_y0 + (i // 2) * 34
+        ro.append(f'<g class="fade" style="--t:{3.0 + i * .1:.1f}s">{label(k, x, y, 11, ASH)}{label(v, x + 70, y, 11, ARC)}</g>')
 
     return (svg_open(W, H, "LordScientist: I engineer resilient software.",
                      "Roland Quarshie at the centre of a rotating HUD core, with three satellites for software, AI and "
@@ -215,7 +215,7 @@ def orbit_icon(tool: Tool, sid: str, size: float) -> str:
     """A bare icon centred on the origin. Text marks get a hairline ring so they read as icons."""
     fill = "" if tool.slug == "nmap" else f'fill="{tool.color}"'
     ring = ("" if tool.slug else
-            f'<circle r="{size * .6:.1f}" fill="none" stroke="{tool.color}" stroke-opacity=".5"/>')
+            f'<circle r="{size * .64:.1f}" fill="{BLACK}" fill-opacity=".85" stroke="{tool.color}" stroke-opacity=".75" stroke-width="1.4"/>')
     return (ring + f'<use href="#{sid}" x="{-size / 2:.1f}" y="{-size / 2:.1f}" width="{size:.1f}" '
             f'height="{size:.1f}" {fill}/>')
 
@@ -290,13 +290,13 @@ def core_system(core: Core, R: float, icon: float = 34, focus_scale: float = FOC
             "R": R, "focus_r": icon * focus_scale / 2}
 
 
-def focus_pill(tool: Tool, y: float, size: float = 13) -> str:
+def focus_pill(tool: Tool, y: float, size: float = 16) -> str:
     """The name pill under the centre, as on the portfolio stage (origin at the centre)."""
-    w = MONO.width(tool.name, size, .4) + 26
-    h = size * 2.1
+    w = MONO_L.width(tool.name, size, .2) + 30
+    h = size * 2
     return (f'<rect x="{-w / 2:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{h / 2:.1f}" fill="{BLACK}" '
             f'fill-opacity=".9" stroke="#fff" stroke-opacity=".16"/>'
-            f'<path fill="{CREAM}" d="{MONO.path(tool.name, size, 0, y + h / 2 + size * .36, "middle", .4)}"/>')
+            f'<path fill="{CREAM}" d="{MONO_L.path(tool.name, size, 0, y + h / 2 + size * .36, "middle", .2)}"/>')
 
 
 def probe_ring(R: float) -> str:
@@ -326,16 +326,16 @@ def build_core(core: Core) -> str:
         out.append(f'<path class="rise" style="--t:.3s" fill="{CREAM}" d="{DISPLAY.path(ln, 50, x0, y, track=-1.6)}"/>')
         y += 54
     y += 2
-    for ln in SANS.wrap(core.blurb, 19, cw - 20):
-        out.append(f'<path class="rise" style="--t:.45s" fill="{ASH}" d="{SANS.path(ln, 19, x0, y)}"/>')
-        y += 28
-    y += 26
+    for ln in SANS.wrap(core.blurb, 22, cw - 10):
+        out.append(f'<path class="rise" style="--t:.45s" fill="{ASH}" d="{SANS.path(ln, 22, x0, y)}"/>')
+        y += 31
+    y += 24
     legend = [label(f"{N} SYSTEMS IN ORBIT", x0, y, 12, ASH),
               f'<circle class="blink" cx="{x0 + label_width(f"{N} SYSTEMS IN ORBIT", 12) + 14:.1f}" cy="{y - 5}" r="4" fill="{core.accent}"/>',
               f'<path d="M{x0},{y + 14}H{x0 + cw - 40}" stroke="{SAND}" stroke-opacity=".14"/>']
     for ri, ring in enumerate(core.rings):
-        ly = y + 42 + ri * 26
-        legend.append(label(f"{ri + 1:02d}", x0, ly, 11, ARC) + label(ring.title, x0 + 36, ly, 11, SAND)
+        ly = y + 46 + ri * 30
+        legend.append(label(f"{ri + 1:02d}", x0, ly, 11, ARC) + label(ring.title, x0 + 40, ly, 11, SAND)
                       + label(f"{len(ring.tools):02d}", x0 + cw - 40, ly, 11, ASH, "end"))
     out.append(f'<g class="fade" style="--t:1s">{"".join(legend)}</g>')
 
@@ -344,7 +344,7 @@ def build_core(core: Core) -> str:
                f'fill="{BLACK}" fill-opacity=".6"/>{glass_card(x0, card_y, cw - 40, card_h, 18)}'
                f'{label("IN FOCUS", x0 + 24, card_y + 34, 11, EMBER)}</g>')
     pos = {key: i + 1 for i, key in enumerate(sysm["order"])}
-    pill_y = sysm["focus_r"] + 16
+    pill_y = sysm["focus_r"] + 14
     focus = []
     for anim, ri, k in sysm["readouts"]:
         tool, ring = core.rings[ri].tools[k], core.rings[ri]
@@ -452,7 +452,7 @@ def build_quotes() -> str:
         first = " first" if i == 0 else ""
         groups.append(f'<path class="q{first}" style="animation-delay:{i * per:.1f}s" d="{d}"/>')
         counters.append(f'<path class="q c{first}" style="animation-delay:{i * per:.1f}s" '
-                        f'd="{MONO.path(f"{i + 1:02d} / {n:02d}", 15, W - 60, 66, "end", 1.4)}"/>')
+                        f'd="{MONO_L.path(f"{i + 1:02d} / {n:02d}", 17, W - 60, 66, "end", .8)}"/>')
     a, b, c = .9 / total * 100, (per - .9) / total * 100, per / total * 100
     rnd = random.Random(5)
     bars = "".join(f'<rect class="wv" x="{60 + i * 7}" y="250" width="3" height="30" rx="1.5" '
@@ -560,7 +560,7 @@ INTERESTS = [
 
 
 def build_profile() -> str:
-    H = 690
+    H = 744
     x0, colw = 60, 520
     # The headline already says the first sentence, so the panel starts after it.
     paras = [PROFILE_PARAS[0].split(". ", 1)[1], PROFILE_PARAS[1]]
@@ -572,31 +572,34 @@ def build_profile() -> str:
     y += 26
     k = 0
     for para in paras:
-        for ln in SANS.wrap(para, 19, colw):
-            out.append(f'<path class="rise" style="--t:{.5 + k * .04:.2f}s" fill="{ASH}" d="{SANS.path(ln, 19, x0, y)}"/>')
-            y += 29
+        for ln in SANS.wrap(para, 21, colw):
+            out.append(f'<path class="rise" style="--t:{.5 + k * .04:.2f}s" fill="{ASH}" d="{SANS.path(ln, 21, x0, y)}"/>')
+            y += 31
             k += 1
         y += 16
     readouts = [("BASE", "KUMASI, GHANA"), ("STUDY", "COMPUTER SCIENCE, KNUST"),
                 ("MODE", "BUILDER / THINKER / FUTURE ENGINEER")]
     for i, (k_, v) in enumerate(readouts):
-        yy = H - 132 + i * 30
+        yy = H - 140 + i * 34
         out.append(f'<g class="fade" style="--t:{1 + i * .1:.1f}s">{label(k_, x0, yy, 11, ASH)}{label(v, x0 + 84, yy, 11, ARC)}</g>')
-    out.append(f'<path class="fade" style="--t:.9s" d="M{x0},{H - 160}H{x0 + colw}" stroke="{SAND}" stroke-opacity=".12"/>')
+    out.append(f'<path class="fade" style="--t:.9s" d="M{x0},{H - 172}H{x0 + colw}" stroke="{SAND}" stroke-opacity=".12"/>')
     # curiosity matrix
-    mx, my, mw, mh, gap = 640, 146, 242, 160, 16
+    mx, my, mw, mh, gap = 640, 146, 242, 178, 16
     out.append(f'<g class="fade" style="--t:.3s">{label("CURIOSITY MATRIX", mx, 128, 11, EMBER, track=3)}'
                f'{label(f"{len(INTERESTS):02d} SIGNALS", mx + 2 * mw + gap, 128, 11, ASH, "end")}</g>')
     period = 2.2 * len(INTERESTS)
     for i, (key, title, desc) in enumerate(INTERESTS):
         cx_, cy_ = mx + (i % 2) * (mw + gap), my + (i // 2) * (mh + gap)
-        desc_lines = SANS.wrap(desc, 15, mw - 38)
+        desc_lines = SANS.wrap(desc, 17, mw - 36)
+        tsize = 20
+        while BOLD.width(title, tsize) > mw - 36:   # long titles shrink to stay inside the card
+            tsize -= .5
         body = (glass_card(cx_, cy_, mw, mh, 14)
                 + f'<rect class="scan" style="animation-delay:{i * 2.2 + 1.5:.1f}s" x="{cx_}" y="{cy_}" width="{mw}" '
                 f'height="{mh}" rx="14" fill="none" stroke="{ARC}" stroke-width="1.6"/>'
                 + line_icon(key, cx_ + 20, cy_ + 20, 24)
-                + f'<path fill="{CREAM}" d="{BOLD.path(title, 18, cx_ + 20, cy_ + 76)}"/>'
-                + "".join(f'<path fill="{ASH}" d="{SANS.path(ln, 15, cx_ + 20, cy_ + 100 + j * 20)}"/>'
+                + f'<path fill="{CREAM}" d="{BOLD.path(title, tsize, cx_ + 20, cy_ + 76)}"/>'
+                + "".join(f'<path fill="{ASH}" d="{SANS.path(ln, 17, cx_ + 20, cy_ + 102 + j * 22)}"/>'
                           for j, ln in enumerate(desc_lines)))
         out.append(f'<g class="rise" style="--t:{.4 + i * .08:.2f}s">{body}</g>')
     css = f"""
@@ -660,7 +663,7 @@ def build_button(text: str, glow: str = EMBER) -> str:
     """A glass pill: frosted ember light behind a milky pane, with a sheen that sweeps across."""
     bw, bh = 340, 64
     r = bh / 2 - 1
-    tw = MONO.width(text, 15, 2.2)
+    tw = MONO_L.width(text, 17, 1.4)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{bw}" height="{bh}" viewBox="0 0 {bw} {bh}" role="img" '
             f'aria-label="{html.escape(text)}"><style>.sh{{animation:sh 4.5s ease-in-out 1s infinite both}}'
             f'@keyframes sh{{0%{{transform:translateX(-140px)}}40%,100%{{transform:translateX({bw + 140}px)}}}}{REDUCED}</style>'
@@ -675,7 +678,7 @@ def build_button(text: str, glow: str = EMBER) -> str:
             f'<g class="sh"><rect x="-110" y="0" width="90" height="{bh}" fill="url(#g)" transform="skewX(-20)"/></g></g>'
             f'<rect x="1" y="1" width="{bw - 2}" height="{bh - 2}" rx="{r}" fill="none" stroke="url(#ge)" stroke-width="1.2"/>'
             f'<path d="M{r},{1.8}H{bw - r}" stroke="url(#gh)" stroke-width="1.2"/>'
-            f'<path fill="{CREAM}" d="{MONO.path(text, 15, (bw - tw) / 2, bh / 2 + 5.5, track=2.2)}"/></svg>')
+            f'<path fill="{CREAM}" d="{MONO_L.path(text, 17, (bw - tw) / 2, bh / 2 + 6, track=1.4)}"/></svg>')
 
 
 # ── README ───────────────────────────────────────────────────────────────

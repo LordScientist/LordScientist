@@ -36,8 +36,8 @@ EMBER = "#D97706"     # brand accent
 AMBER = "#FBBF24"     # bright accent
 FLARE = "#FFF3D6"     # hottest highlight
 CREAM = "#F5F4F0"
-SAND = "#D4C8BE"
-ASH = "#ADA59D"     # lifted for contrast on black glass
+SAND = "#E6DDD4"
+ASH = "#CFC7BE"     # lifted twice for contrast: GitHub shows panels at ~70% size
 ALERT = "#EF5A3C"
 BLACK = "#000000"     # deep space under the glass
 ARC = "#38BDF8"       # arc-reactor blue: system status, readouts, scanners, data lines
@@ -176,11 +176,12 @@ class Face:
 JAKARTA = HERE / "fonts" / "PlusJakartaSans-VF.ttf"
 JETBRAINS = HERE / "fonts" / "JetBrainsMono-VF.ttf"
 DISPLAY = Face(JAKARTA, 800)
-SANS_MED = Face(JAKARTA, 500)
+SANS_MED = Face(JAKARTA, 600)
 BOLD = Face(JAKARTA, 700)
-SANS = Face(JAKARTA, 400)
+SANS = Face(JAKARTA, 500)      # body copy: 500 holds up when scaled down
 MONO = Face(JETBRAINS, 500)
 MONO_B = Face(JETBRAINS, 800)
+MONO_L = Face(JETBRAINS, 650)  # HUD labels
 
 
 def ring_text(face: Face, text: str, size: float, cx: float, cy: float, r: float,
@@ -214,7 +215,7 @@ def icon_symbol(tool: Tool, sid: str) -> str:
         inner = raw[raw.index(">") + 1: raw.rindex("</svg>")]
         return f'<symbol id="{sid}" viewBox="0 0 24 24">{inner}</symbol>'
     text = tool.mono or tool.name[:2].upper()
-    size = {1: 14, 2: 12, 3: 9.6}.get(len(text), 8)
+    size = {1: 17, 2: 15, 3: 12}.get(len(text), 9.5)
     d = MONO_B.path(text, size, 12, 12 + size * 0.36, "middle")
     return f'<symbol id="{sid}" viewBox="0 0 24 24"><path d="{d}"/></symbol>'
 
@@ -376,14 +377,18 @@ def brackets(x: float, y: float, w: float, h: float, s: float = 16, color: str =
 
 def label(text: str, x: float, y: float, size: float = 12, color: str = ASH, anchor="start",
           track: float = 2.2) -> str:
-    """Mono HUD text. Sizes are lifted ~25% (12px floor) with tighter tracking, so labels stay
-    legible when GitHub scales a 1200px panel down to the README column."""
-    size, track = max(12, size * 1.25), track * .62
-    return f'<path fill="{color}" d="{MONO.path(text, size, x, y, anchor, track)}"/>'
+    """Mono HUD text. GitHub shows a 1200px panel at about 70%, so sizes are lifted ~45% with a
+    16px floor (about 11px on screen), set semi-bold, with tight tracking so letters stay together."""
+    size, track = label_size(size), track * .45
+    return f'<path fill="{color}" d="{MONO_L.path(text, size, x, y, anchor, track)}"/>'
+
+
+def label_size(size: float) -> float:
+    return max(16, size * 1.45)
 
 
 def label_width(text: str, size: float = 12, track: float = 2.2) -> float:
-    return MONO.width(text, max(12, size * 1.25), track * .62)
+    return MONO_L.width(text, label_size(size), track * .45)
 
 
 def ticks(cx, cy, r, n, long_every=5, l1=5, l2=11, color=SAND, op=.4) -> str:
