@@ -38,8 +38,8 @@ def build_profile() -> str:
     paras = [B.PROFILE_PARAS[0].split(". ", 1)[1], B.PROFILE_PARAS[1]]
     k = 0
     for para in paras:
-        for ln in SANS.wrap(para, 20, cw):
-            out.append(f'<path class="rise" style="--t:{.5 + k * .04:.2f}s" fill="{ASH}" d="{SANS.path(ln, 20, x0, y)}"/>')
+        for ln in SANS.wrap(para, 21, cw):
+            out.append(f'<path class="rise" style="--t:{.5 + k * .04:.2f}s" fill="{ASH}" d="{SANS.path(ln, 21, x0, y)}"/>')
             y += 30
             k += 1
         y += 14
@@ -57,14 +57,14 @@ def build_profile() -> str:
     n = len(B.INTERESTS)
     period = 2.2 * n
     for i, (key, title, desc) in enumerate(B.INTERESTS):
-        lines = SANS.wrap(desc, 17, cw - 86)
-        h = 58 + 24 * len(lines)
+        lines = SANS.wrap(desc, 18, cw - 86)
+        h = 60 + 25 * len(lines)
         body = (glass_card(x0, y, cw, h, 16)
                 + f'<rect class="scan" style="animation-delay:{i * 2.2 + 1.5:.1f}s" x="{x0}" y="{y}" width="{cw}" '
                   f'height="{h}" rx="16" fill="none" stroke="{ARC}" stroke-width="1.6"/>'
                 + line_icon(key, x0 + 20, y + 22, 28)
                 + f'<path fill="{CREAM}" d="{BOLD.path(title, 20, x0 + 66, y + 42)}"/>'
-                + "".join(f'<path fill="{ASH}" d="{SANS.path(ln, 17, x0 + 66, y + 70 + j * 24)}"/>'
+                + "".join(f'<path fill="{ASH}" d="{SANS.path(ln, 18, x0 + 66, y + 70 + j * 25)}"/>'
                           for j, ln in enumerate(lines)))
         out.append(f'<g class="rise" style="--t:{.4 + i * .08:.2f}s">{body}</g>')
         y += h + 12
@@ -137,7 +137,7 @@ def build_quotes() -> str:
         first = " first" if i == 0 else ""
         groups.append(f'<path class="q{first}" style="animation-delay:{i * per:.1f}s" d="{d}"/>')
         counters.append(f'<path class="q c{first}" style="animation-delay:{i * per:.1f}s" '
-                        f'd="{MONO.path(f"{i + 1:02d} / {n:02d}", 15, W - x0, 66, "end", 1.4)}"/>')
+                        f'd="{MONO_L.path(f"{i + 1:02d} / {n:02d}", 16, W - x0, 66, "end", .8)}"/>')
     a, b, c = .9 / total * 100, (per - .9) / total * 100, per / total * 100
     rnd = random.Random(5)
     by = H - 62
@@ -229,9 +229,9 @@ def build_core(core) -> str:
         out.append(f'<path class="rise" style="--t:.3s" fill="{CREAM}" d="{DISPLAY.path(ln, 40, x0, y, track=-1.2)}"/>')
         y += 44
     y += 4
-    for ln in SANS.wrap(core.blurb, 19, cw):
-        out.append(f'<path class="rise" style="--t:.45s" fill="{ASH}" d="{SANS.path(ln, 19, x0, y)}"/>')
-        y += 28
+    for ln in SANS.wrap(core.blurb, 21, cw):
+        out.append(f'<path class="rise" style="--t:.45s" fill="{ASH}" d="{SANS.path(ln, 21, x0, y)}"/>')
+        y += 30
 
     # the orbit system
     reach = R + (44 if core.extra_art else 22)
@@ -240,7 +240,7 @@ def build_core(core) -> str:
     out.append(f'<g transform="translate({cx} {cy:.1f})">{sysm["layers"]}{extras}</g>')
     pill_y = sysm["focus_r"] + 12
     for anim, ri, k in sysm["readouts"]:
-        out.append(f'<g opacity="0" transform="translate({cx} {cy:.1f})">{anim}{B.focus_pill(core.rings[ri].tools[k], pill_y, 13)}</g>')
+        out.append(f'<g opacity="0" transform="translate({cx} {cy:.1f})">{anim}{B.focus_pill(core.rings[ri].tools[k], pill_y, 15)}</g>')
     y = cy + reach + 40
 
     # the roster: every tool by shell, as readable pills
@@ -252,7 +252,7 @@ def build_core(core) -> str:
         px, row = x0, []
         pills = []
         for k, tool in enumerate(ring.tools):
-            tw = SANS_MED.width(tool.name, 16)
+            tw = SANS_MED.width(tool.name, 17)
             w = 12 + 22 + 9 + tw + 16
             if px + w > x0 + cw and px > x0:
                 px, y = x0, y + 44
@@ -260,7 +260,7 @@ def build_core(core) -> str:
             pills.append(f'<rect x="{px:.1f}" y="{y}" width="{w:.1f}" height="36" rx="18" fill="{BLACK}" fill-opacity=".55"/>'
                          + glass_card(px, y, w, 36, 18)
                          + f'<use href="#i{ri}_{k}" x="{px + 12:.1f}" y="{y + 7}" width="22" height="22" {fill}/>'
-                         + f'<path fill="{CREAM}" d="{SANS_MED.path(tool.name, 16, px + 43, y + 24)}"/>')
+                         + f'<path fill="{CREAM}" d="{SANS_MED.path(tool.name, 17, px + 43, y + 24)}"/>')
             px += w + 8
         out.append(f'<g class="fade" style="--t:{1 + ri * .12:.2f}s">{"".join(pills)}</g>')
         y += 36 + 40
